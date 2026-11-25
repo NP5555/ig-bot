@@ -1,0 +1,24 @@
+{
+  "name": "ig-bot",
+  "version": "1.0.0",
+  "description": "Daily AI image Instagram carousel bot",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dry-run": "node src/index.js --dry-run",
+    "topic": "node scripts/post-topic.js",
+    "topic:dry-run": "node scripts/post-topic.js --dry-run",
+    "approve-topics": "node scripts/approve-topics.js",
+    "check": "node scripts/preflight.js",
+    "check:online": "node scripts/preflight.js --online",
+    "refresh-token": "node scripts/refresh-token.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "cloudinary": "^2.5.1",
+    "dotenv": "^16.4.5",
+    "sharp": "^0.33.5"
+  }
+}

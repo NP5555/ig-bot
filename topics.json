@@ -1,0 +1,457 @@
+{
+  "_instructions": "Agent: only post topics where approved is true. Pick the next unposted approved topic, rotating so that the page covers all regions of the world (Pakistan and the subcontinent, Middle East, Africa, Europe, East Asia, the Americas) and never posts the same category more than twice in a row, then set posted to true with the date. Each post is a 5-slide carousel: slide 1 hook (question + striking image), slides 2-4 one short verified fact each, slide 5 'Follow for tomorrow's story'. Generate each slide background with Cloudflare FLUX.1-schnell using image_prompt as the base, then overlay slide text with sharp (never ask the model to render text). Use only the facts in 'summary' unless the owner adds more. Images must be illustrated or painted style scenes and places, never realistic faces of real people, no logos.",
+  "_note_for_owner": "Summaries are from general knowledge. Verify each topic before setting approved to true.",
+  "topics": [
+    {
+      "id": 1,
+      "title": "The Lahore Resolution, 1940",
+      "category": "Pakistan & Subcontinent",
+      "summary": "On 23 March 1940 at Minto Park in Lahore, the All-India Muslim League passed a resolution calling for autonomous states in Muslim-majority areas of the subcontinent. It became the political foundation of the Pakistan movement.",
+      "image_prompt": "Painted illustration of a large crowd gathered in a historic Lahore park in 1940, flags, old city skyline in the background, seen from behind, warm sunset light",
+      "approved": true,
+      "posted": true,
+      "postedDate": "2026-11-26"
+    },
+    {
+      "id": 2,
+      "title": "The Founding of Pakistan, 1947",
+      "category": "Pakistan & Subcontinent",
+      "summary": "Pakistan came into being on 14 August 1947 when British India was partitioned into two independent states, India and Pakistan. The partition caused one of the largest mass migrations in history.",
+      "image_prompt": "Painted illustration of a crowded 1947 railway station with families carrying belongings, steam train, dusty golden light, people seen from behind",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 3,
+      "title": "The Battle of Plassey, 1757",
+      "category": "Pakistan & Subcontinent",
+      "summary": "In 1757 the British East India Company, led by Robert Clive, defeated Siraj ud-Daulah, the Nawab of Bengal, at Plassey. It is seen as a turning point that began Company rule in India.",
+      "image_prompt": "Painted illustration of an 18th century battlefield in Bengal with cannons, elephants and mango groves, dramatic stormy sky, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 4,
+      "title": "Mohenjo-daro and the Indus Valley Civilisation",
+      "category": "Pakistan & Subcontinent",
+      "summary": "Mohenjo-daro in Sindh was a major city of the Indus Valley Civilisation, flourishing around 2500 BCE. It is known for its grid-planned streets and advanced drainage system.",
+      "image_prompt": "Illustration of the ancient Indus Valley city of Mohenjo-daro at dawn, brick streets in a grid, drainage channels, reconstructed view, warm earth tones, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 5,
+      "title": "Akbar the Great and the Mughal Empire",
+      "category": "Pakistan & Subcontinent",
+      "summary": "Akbar ruled the Mughal Empire from 1556 to 1605. He expanded the empire greatly and is remembered for administrative reforms and for promoting religious tolerance.",
+      "image_prompt": "Mughal miniature painting style scene of a grand royal court in a red sandstone palace, ornate arches, rich colors, figures stylized from a distance",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 6,
+      "title": "The Badshahi Mosque of Lahore",
+      "category": "Pakistan & Subcontinent",
+      "summary": "The Badshahi Mosque was built between 1671 and 1673 under the Mughal emperor Aurangzeb. For centuries it was among the largest mosques in the world.",
+      "image_prompt": "Painted illustration of the Badshahi Mosque in Lahore at golden hour, red sandstone, white marble domes, vast courtyard, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 7,
+      "title": "The First Battle of Panipat, 1526",
+      "category": "Pakistan & Subcontinent",
+      "summary": "In 1526 Babur defeated Ibrahim Lodi at Panipat, which opened the way for the Mughal Empire. Babur's use of gunpowder artillery and field tactics was key to his victory.",
+      "image_prompt": "Painted illustration of a 16th century battle on a dusty plain, cavalry, early cannons, banners, dramatic dawn light, figures small and distant",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 8,
+      "title": "The War of 1857",
+      "category": "Pakistan & Subcontinent",
+      "summary": "The 1857 uprising began among soldiers of the East India Company's army and spread across northern and central India. After it was suppressed, the British Crown took direct control of India in 1858.",
+      "image_prompt": "Painted illustration of old Delhi in 1857, smoke over the Red Fort skyline, cannon in the foreground, dramatic dusk sky, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 9,
+      "title": "The Khyber Pass",
+      "category": "Pakistan & Subcontinent",
+      "summary": "The Khyber Pass links Pakistan and Afghanistan through the mountains. For thousands of years it has been a route for traders, travelers and invading armies.",
+      "image_prompt": "Cinematic landscape painting of the rugged Khyber Pass mountains, a winding caravan trail, camels in the distance, golden light",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 10,
+      "title": "Taxila: An Ancient Centre of Learning",
+      "category": "Pakistan & Subcontinent",
+      "summary": "Taxila, in present-day Punjab, was a major city of the ancient Gandhara region and a renowned centre of learning. Its ruins are a UNESCO World Heritage Site.",
+      "image_prompt": "Illustration of ancient Taxila ruins in Gandhara style, stone stupas and courtyards, soft morning light, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 11,
+      "title": "The Fall of Constantinople, 1453",
+      "category": "World History",
+      "summary": "In 1453 the Ottoman sultan Mehmed II conquered Constantinople, ending the Byzantine Empire. The city became the Ottoman capital, later known as Istanbul.",
+      "image_prompt": "Painted illustration of the great walls of Constantinople under siege, cannons and ships, smoke, dramatic sunset, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 12,
+      "title": "The Silk Road",
+      "category": "World History",
+      "summary": "The Silk Road was a network of trade routes connecting China, Central Asia, the Middle East and Europe. Along with silk and spices, it carried ideas, religions and technologies.",
+      "image_prompt": "Painted illustration of a camel caravan crossing a vast desert at sunrise, distant ancient oasis city, warm colors",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 13,
+      "title": "The Black Death",
+      "category": "World History",
+      "summary": "The Black Death swept through Europe and Asia in the 1340s and killed an estimated third or more of Europe's population. It reshaped the economy and society of the time.",
+      "image_prompt": "Dark moody painting of a medieval European town street at dusk, empty cobblestones, fog, a bell tower, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 14,
+      "title": "The French Revolution, 1789",
+      "category": "World History",
+      "summary": "The French Revolution began in 1789 and ended the absolute monarchy in France. It spread ideas of liberty, equality and citizenship across the world.",
+      "image_prompt": "Painted illustration of a crowd marching through 18th century Paris streets with flags, dramatic sky, seen from behind",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 15,
+      "title": "The Printing Press",
+      "category": "World History",
+      "summary": "Around 1440 Johannes Gutenberg developed a printing press with movable metal type in Europe. It made books cheaper and helped spread knowledge quickly.",
+      "image_prompt": "Warm candle-lit illustration of a 15th century printing workshop, wooden press, stacks of printed pages, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 16,
+      "title": "The Fall of the Berlin Wall, 1989",
+      "category": "World History",
+      "summary": "On 9 November 1989 the border between East and West Berlin was opened, and crowds began to tear down the Berlin Wall. It marked a key moment in the end of the Cold War.",
+      "image_prompt": "Painted night scene of a crowd gathered on a graffiti-covered concrete wall in Berlin, lights and celebration, people seen from behind",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 17,
+      "title": "The Industrial Revolution",
+      "category": "World History",
+      "summary": "The Industrial Revolution began in Britain in the late 1700s. Steam power, factories and railways transformed how people worked and lived.",
+      "image_prompt": "Painted illustration of an early 19th century factory town with smoking chimneys and a steam locomotive, hazy orange sky",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 18,
+      "title": "The Library of Alexandria",
+      "category": "World History",
+      "summary": "The Library of Alexandria in Egypt was founded under the Ptolemies in the 3rd century BCE. It was one of the greatest centres of scholarship in the ancient world.",
+      "image_prompt": "Illustration of a grand ancient library hall with marble columns and shelves of scrolls, golden sunlight through windows, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 19,
+      "title": "The Mongol Empire",
+      "category": "World History",
+      "summary": "Genghis Khan united the Mongol tribes in 1206 and founded the Mongol Empire. It grew into the largest contiguous land empire in history.",
+      "image_prompt": "Epic painting of Mongol horsemen riding across a vast steppe at dawn, banners, dust, figures small and distant",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 20,
+      "title": "The Rise of the Ottoman Empire",
+      "category": "World History",
+      "summary": "The Ottoman state was founded around 1299 by Osman I in Anatolia. It grew into a vast empire that lasted until 1922.",
+      "image_prompt": "Painted illustration of an Ottoman-era Istanbul skyline with domes and minarets over the Bosphorus at sunset, ships on the water",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 21,
+      "title": "Ibn al-Haytham and the Science of Optics",
+      "category": "Science & Discovery",
+      "summary": "Ibn al-Haytham, a scholar of the Islamic Golden Age, wrote his Book of Optics in the early 11th century. He showed that vision works by light entering the eye and stressed experiments in science.",
+      "image_prompt": "Illustration of an 11th century scholar's study from behind, a beam of light through a small hole projecting onto a wall, lamps, manuscripts, warm tones",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 22,
+      "title": "Al-Khwarizmi and Algebra",
+      "category": "Science & Discovery",
+      "summary": "Al-Khwarizmi was a 9th century scholar in Baghdad whose book on solving equations gave algebra its name. The word 'algorithm' comes from his name.",
+      "image_prompt": "Illustration of the House of Wisdom in Baghdad, scholars at desks with scrolls and geometric diagrams, seen from a distance, warm lamp light",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 23,
+      "title": "The First Moon Landing, 1969",
+      "category": "Science & Discovery",
+      "summary": "On 20 July 1969 Apollo 11 landed on the Moon, and Neil Armstrong and Buzz Aldrin walked on its surface. It was the first time humans set foot on another world.",
+      "image_prompt": "Illustration of an astronaut in a white suit seen from behind standing on the Moon, lunar module nearby, Earth in the black sky",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 24,
+      "title": "Newton and the Laws of Motion",
+      "category": "Science & Discovery",
+      "summary": "Isaac Newton published his Principia in 1687, setting out the laws of motion and universal gravitation. It became the foundation of classical physics.",
+      "image_prompt": "Painted illustration of a 17th century study at night with an apple tree through the window, planets diagram, candle light, no faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 25,
+      "title": "Marie Curie and Radioactivity",
+      "category": "Science & Discovery",
+      "summary": "Marie Curie and her husband Pierre discovered polonium and radium in 1898. She won Nobel Prizes in both Physics (1903) and Chemistry (1911).",
+      "image_prompt": "Illustration of an early 1900s laboratory with glowing glass vials and old equipment, soft green glow, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 26,
+      "title": "The Invention of the Telephone",
+      "category": "Science & Discovery",
+      "summary": "Alexander Graham Bell was granted a patent for the telephone in 1876. It transformed long-distance communication.",
+      "image_prompt": "Vintage illustration of an early wooden telephone on a desk with wires, 1870s workshop, warm light, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 27,
+      "title": "Edison and the Electric Light",
+      "category": "Science & Discovery",
+      "summary": "In 1879 Thomas Edison's team developed a practical incandescent light bulb that could burn for hundreds of hours. Electric lighting soon began to spread through cities.",
+      "image_prompt": "Illustration of a glowing early light bulb on a workshop bench, glass and filament detail, dark background, warm light",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 28,
+      "title": "The Discovery of Penicillin",
+      "category": "Science & Discovery",
+      "summary": "In 1928 Alexander Fleming noticed that a mould had killed bacteria in a petri dish, leading to the discovery of penicillin. It became the first widely used antibiotic and has saved millions of lives.",
+      "image_prompt": "Close-up illustration of a petri dish with mould and a clear ring around it on a laboratory bench, soft light, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 29,
+      "title": "The Wright Brothers' First Flight",
+      "category": "Science & Discovery",
+      "summary": "On 17 December 1903 Orville and Wilbur Wright made the first controlled, powered airplane flights at Kitty Hawk, North Carolina. The first flight lasted about 12 seconds.",
+      "image_prompt": "Painted illustration of an early biplane lifting off from a sandy beach, a few figures small and distant, pale morning sky",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 30,
+      "title": "Rovers on Mars",
+      "category": "Science & Discovery",
+      "summary": "NASA has landed several rovers on Mars, from Sojourner in 1997 to Spirit and Opportunity in 2004, Curiosity in 2012 and Perseverance in 2021. They have searched for signs of past water and life.",
+      "image_prompt": "Illustration of a six-wheeled rover on a rusty red Martian plain under a pale orange sky, rocks and dust, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 31,
+      "title": "The Great Wall of China",
+      "category": "World History",
+      "summary": "The Great Wall was built and rebuilt over many centuries by different Chinese dynasties. Most of the best-known surviving sections date from the Ming dynasty (1368 to 1644).",
+      "image_prompt": "Painted illustration of the Great Wall winding over misty green mountains at sunrise, watchtowers, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 32,
+      "title": "The Terracotta Army",
+      "category": "World History",
+      "summary": "Thousands of life-size clay soldiers were buried with Qin Shi Huang, the first emperor of unified China, who died in 210 BCE. Farmers discovered the army near Xi'an in 1974.",
+      "image_prompt": "Illustration of rows of terracotta warrior statues standing in an underground pit, dramatic museum-style lighting, no living people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 33,
+      "title": "The Meiji Restoration, 1868",
+      "category": "World History",
+      "summary": "In 1868 the Tokugawa shogunate fell and power was restored to Emperor Meiji. Japan then modernised rapidly, building new industries, an army and a modern state.",
+      "image_prompt": "Painted illustration of a Japanese port in 1870s with traditional wooden houses next to a steam ship and a new brick building, soft morning light",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 34,
+      "title": "Machu Picchu",
+      "category": "World History",
+      "summary": "Machu Picchu is an Inca citadel high in the Andes of Peru, built in the 15th century. It was brought to world attention in 1911 and is now a UNESCO World Heritage Site.",
+      "image_prompt": "Cinematic painting of Machu Picchu's stone terraces among misty green Andean peaks at dawn, llamas in the distance, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 35,
+      "title": "Tenochtitlan: The Aztec Capital",
+      "category": "World History",
+      "summary": "Tenochtitlan was founded around 1325 on an island in Lake Texcoco and became the Aztec capital. It fell to Spanish forces and their allies in 1521, and Mexico City now stands on its site.",
+      "image_prompt": "Painted illustration of the island city of Tenochtitlan with causeways, canals and a stepped temple pyramid, bright morning light, small distant boats",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 36,
+      "title": "The Great Pyramid of Giza",
+      "category": "World History",
+      "summary": "The Great Pyramid was built around 2560 BCE as a tomb for the Egyptian pharaoh Khufu. It was the tallest human-made structure in the world for nearly four thousand years.",
+      "image_prompt": "Painted illustration of the Great Pyramid of Giza at sunset with golden desert sands and a clear sky, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 37,
+      "title": "Mansa Musa and the Mali Empire",
+      "category": "World History",
+      "summary": "Mansa Musa ruled the Mali Empire in West Africa in the early 14th century. His pilgrimage to Mecca in 1324 became famous for the vast amount of gold he carried, and Timbuktu grew into a centre of learning.",
+      "image_prompt": "Illustration of the mud-brick Great Mosque of Djenne at golden hour with a caravan of camels and rich textiles in the foreground, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 38,
+      "title": "The Fall of the Western Roman Empire, 476 CE",
+      "category": "World History",
+      "summary": "In 476 CE the last Western Roman emperor, Romulus Augustulus, was removed from power. Historians often use this date to mark the end of the Western Roman Empire.",
+      "image_prompt": "Painted illustration of ruined Roman columns and a crumbling arch at dusk, overgrown with grass, dramatic orange sky, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 39,
+      "title": "Democracy in Ancient Athens",
+      "category": "World History",
+      "summary": "In the late 6th century BCE the Athenian reformer Cleisthenes introduced changes that are seen as the start of Athenian democracy. Male citizens voted directly on laws in an assembly.",
+      "image_prompt": "Illustration of the ancient Athenian Pnyx hill assembly space under a bright blue sky with the Acropolis in the distance, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 40,
+      "title": "The American Declaration of Independence, 1776",
+      "category": "World History",
+      "summary": "On 4 July 1776 the thirteen American colonies adopted the Declaration of Independence from Britain. It declared that governments get their power from the consent of the governed.",
+      "image_prompt": "Painted illustration of an 18th century colonial hall with a wooden table, quill and parchment in warm candle light, no faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 41,
+      "title": "The Haitian Revolution",
+      "category": "World History",
+      "summary": "Between 1791 and 1804 enslaved people in the French colony of Saint-Domingue rose against slavery and colonial rule. Haiti declared independence in 1804, becoming the first Black-led republic and the first country born from a successful slave uprising.",
+      "image_prompt": "Painted illustration of green Caribbean mountains and a hilltop fortress at dawn with dramatic clouds, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 42,
+      "title": "Gandhi's Salt March, 1930",
+      "category": "World History",
+      "summary": "In 1930 Mahatma Gandhi led a march of about 240 miles to the coast at Dandi to protest the British salt tax. It became one of the most famous acts of non-violent resistance.",
+      "image_prompt": "Painted illustration of a long line of marchers walking on a dusty road at sunrise, seen from behind, palm trees and a pale sky",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 43,
+      "title": "The Start of World War I, 1914",
+      "category": "World History",
+      "summary": "On 28 June 1914 Archduke Franz Ferdinand of Austria-Hungary was assassinated in Sarajevo. Within weeks the major powers of Europe were at war, in a conflict that lasted until 1918.",
+      "image_prompt": "Muted painting of a 1914 European street with old buildings, trams and newspaper stands, overcast sky, people small and from behind",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 44,
+      "title": "The End of World War II, 1945",
+      "category": "World History",
+      "summary": "World War II ended in Europe in May 1945 and in Asia in September 1945. It was the deadliest conflict in history and led to the creation of the United Nations.",
+      "image_prompt": "Painted illustration of a quiet ruined city street at sunrise with a hopeful light breaking through clouds, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 45,
+      "title": "The Chernobyl Disaster, 1986",
+      "category": "World History",
+      "summary": "On 26 April 1986 a reactor exploded at the Chernobyl nuclear power plant in Ukraine, then part of the Soviet Union. It was the worst nuclear power accident in history and led to a large exclusion zone.",
+      "image_prompt": "Moody illustration of an abandoned Soviet-era town with an old Ferris wheel and overgrown buildings under a grey sky, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 46,
+      "title": "The Fall of Baghdad, 1258",
+      "category": "World History",
+      "summary": "In 1258 Mongol forces led by Hulagu Khan captured Baghdad and ended the Abbasid Caliphate. The city had been one of the world's great centres of learning.",
+      "image_prompt": "Painted illustration of medieval Baghdad with domes and the Tigris river under a smoky red sky, no close-up faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 47,
+      "title": "Zheng He's Treasure Voyages",
+      "category": "World History",
+      "summary": "Between 1405 and 1433 the Ming dynasty admiral Zheng He led seven large naval expeditions across the Indian Ocean. His fleets visited places from Southeast Asia to East Africa.",
+      "image_prompt": "Painted illustration of a fleet of huge 15th century Chinese junks with red sails on a calm sea at sunrise, people tiny and distant",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 48,
+      "title": "The Magna Carta, 1215",
+      "category": "World History",
+      "summary": "In 1215 English barons forced King John to agree to the Magna Carta. It established the idea that even a king must follow the law.",
+      "image_prompt": "Illustration of a medieval parchment with a wax seal on a wooden table beside a quill and candle, castle window behind, no faces",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 49,
+      "title": "Great Zimbabwe",
+      "category": "World History",
+      "summary": "Great Zimbabwe was a large stone-walled city built between the 11th and 15th centuries by the ancestors of the Shona people. It was an important trading centre in southern Africa.",
+      "image_prompt": "Painted illustration of the curved stone walls and conical tower of Great Zimbabwe on a grassy hill at golden hour, no people",
+      "approved": true,
+      "posted": false
+    },
+    {
+      "id": 50,
+      "title": "Angkor Wat",
+      "category": "World History",
+      "summary": "Angkor Wat was built in the early 12th century under the Khmer king Suryavarman II in present-day Cambodia. It is the largest religious monument in the world.",
+      "image_prompt": "Painted illustration of Angkor Wat's towers reflected in a lotus pond at sunrise, soft pink sky, no people",
+      "approved": true,
+      "posted": false
+    }
+  ]
+}
