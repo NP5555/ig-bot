@@ -68,5 +68,13 @@ echo "  1. Run 'npm run check:online' to verify live API connections"
 echo "  2. Run 'node src/index.js --dry-run' to test image generation"
 echo "  3. Monitor: tail -f logs/cron.log"
 echo ""
-echo "At 2 topics/day, your 49 remaining topics will last ~24 days."
+read -r REMAINING_TOPICS TOPICS_PER_DAY < <(node <<'NODE'
+const fs = require('fs');
+const remaining = require('./topics.json').topics.filter((t) => t.approved && !t.posted).length;
+const line = fs.readFileSync('.env', 'utf8').split(/\r?\n/).find((l) => l.startsWith('TOPICS_PER_DAY='));
+const perDay = Math.max(1, Number(line ? line.split('=')[1] : 2) || 2);
+console.log(remaining, perDay);
+NODE
+)
+echo "At ${TOPICS_PER_DAY} topics/day, your ${REMAINING_TOPICS} remaining topics will last ~$(( (REMAINING_TOPICS + TOPICS_PER_DAY - 1) / TOPICS_PER_DAY )) days."
 echo "Add more topics to topics.json when needed."
