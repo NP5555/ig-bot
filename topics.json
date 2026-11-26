@@ -55,7 +55,8 @@
       "summary": "The Badshahi Mosque was built between 1671 and 1673 under the Mughal emperor Aurangzeb. For centuries it was among the largest mosques in the world.",
       "image_prompt": "Painted illustration of the Badshahi Mosque in Lahore at golden hour, red sandstone, white marble domes, vast courtyard, no people",
       "approved": true,
-      "posted": false
+      "posted": true,
+      "postedDate": "2026-11-26"
     },
     {
       "id": 7,
@@ -100,7 +101,8 @@
       "summary": "In 1453 the Ottoman sultan Mehmed II conquered Constantinople, ending the Byzantine Empire. The city became the Ottoman capital, later known as Istanbul.",
       "image_prompt": "Painted illustration of the great walls of Constantinople under siege, cannons and ships, smoke, dramatic sunset, no close-up faces",
       "approved": true,
-      "posted": false
+      "posted": true,
+      "postedDate": "2026-11-26"
     },
     {
       "id": 12,

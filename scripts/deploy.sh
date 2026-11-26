@@ -38,7 +38,7 @@ node scripts/preflight.js
 
 # 6. Set up cron jobs
 CRON_FILE="/tmp/igbot_cron_$$"
-(crontab -l 2>/dev/null || true) | grep -v 'ig-bot' | grep -v 'post-topic' | grep -v 'check-missed' > "$CRON_FILE"
+(crontab -l 2>/dev/null || true) | grep -v 'ig-bot' | grep -v 'post-topic' | grep -v 'check-missed' > "$CRON_FILE" || true
 
 # Daily post: 7:30 PM PKT (14:30 UTC)
 echo "30 14 * * * cd $REPO_DIR && /usr/bin/node src/index.js >> logs/cron.log 2>&1 # ig-bot daily" >> "$CRON_FILE"

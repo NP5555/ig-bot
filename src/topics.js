@@ -269,8 +269,6 @@ function buildTopicCaption(topic, enriched = null) {
       enriched.caption,
       '',
       tags,
-      '',
-      'AI-generated illustrations',
     ].join('\n');
   }
 
@@ -280,8 +278,6 @@ function buildTopicCaption(topic, enriched = null) {
     topic.summary,
     '',
     `#History #WorldHistory #HistoryFacts #DidYouKnow ${catTag} #EducationalContent #KhwabGallery`,
-    '',
-    'AI-generated illustrations',
   ].join('\n');
 }
 
