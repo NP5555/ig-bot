@@ -30,7 +30,8 @@ Set `BOT_MODE` in `.env` (or pass `--mode=themes` / `--mode=topics` to `src/inde
 - `src/trends.js` — Daily Wikipedia/Google Trends suggestions into `data/suggestions.json` (never posts automatically)
 - `src/gemini.js` — Optional legacy enrichment used by preflight checks
 - `src/cloudflare.js` — Primary image generator (`@cf/black-forest-labs/flux-1-schnell`) + `sharp` 1080x1080 JPEG normalization + quality checks
-- `src/huggingface.js` — Fallback image generator (`black-forest-labs/FLUX.1-schnell` via `router.huggingface.co`)
+- `src/pollinations.js` — Keyless image fallback used when the Cloudflare free-tier neuron quota is exhausted
+- `src/huggingface.js` — Legacy fallback image generator (currently deprecated by the HF inference provider)
 - `src/quotes.js` — Picks 3 unused quotes and renders Noto Nastaliq Urdu + English SVG overlays
 - `src/storage.js` — Uploads JPEG buffers to Cloudinary (`ig-bot` folder)
 - `src/instagram.js` — Carousel publisher, caption builder, and 60-day token refresh (`graph.facebook.com` & `graph.instagram.com`)
