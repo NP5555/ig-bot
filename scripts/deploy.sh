@@ -17,6 +17,8 @@ fi
 
 echo "Installing fonts and build tools..."
 sudo apt-get install -y fonts-noto fonts-noto-cjk build-essential
+# Inter is preferred for slide text; fall back to Noto Sans if unavailable on this distro.
+sudo apt-get install -y fonts-inter 2>/dev/null || true
 
 # 2. Install npm dependencies
 echo "Installing npm packages..."
@@ -40,6 +42,9 @@ node scripts/preflight.js
 CRON_FILE="/tmp/igbot_cron_$$"
 (crontab -l 2>/dev/null || true) | grep -v 'ig-bot' | grep -v 'post-topic' | grep -v 'check-missed' > "$CRON_FILE" || true
 
+# Trending topic suggestions: 7:00 PM PKT (14:00 UTC), before the post job
+echo "0 14 * * * cd $REPO_DIR && /usr/bin/node src/trends.js >> logs/cron.log 2>&1 # ig-bot trends" >> "$CRON_FILE"
+
 # Daily post: 7:30 PM PKT (14:30 UTC)
 echo "30 14 * * * cd $REPO_DIR && /usr/bin/node src/index.js >> logs/cron.log 2>&1 # ig-bot daily" >> "$CRON_FILE"
 
@@ -59,6 +64,7 @@ echo "Cron jobs installed:"
 crontab -l | grep ig-bot
 echo ""
 echo "Schedule (Asia/Karachi):"
+echo "  • 7:00 PM daily  — Suggest trending topics (approval required)"
 echo "  • 7:30 PM daily  — Post 2 topic carousels"
 echo "  • 9:00 PM daily  — Check for missed posts"
 echo "  • 3:00 AM Sunday — Token refresh"

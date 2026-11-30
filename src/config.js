@@ -45,6 +45,14 @@ function loadConfig({ required = ALL_REQUIRED_VARS } = {}) {
     telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
     geminiApiKey: process.env.GEMINI_API_KEY || '',
     geminiModel: process.env.GEMINI_MODEL || '',
+    textModels: (process.env.CF_TEXT_MODELS || '')
+      .split(',').map((m) => m.trim()).filter(Boolean),
+    seriesName: process.env.SERIES_NAME || 'Untold History',
+    pageName: process.env.PAGE_NAME || '@khwabgallery.pk',
+    captionAiNote: process.env.CAPTION_AI_NOTE !== undefined
+      ? process.env.CAPTION_AI_NOTE
+      : 'Illustrated with AI.',
+    trendsContactEmail: process.env.CONTACT_EMAIL || 'ig-bot@khwabgallery.pk',
     topicsPerDay: Math.max(1, Math.min(5, parseInt(process.env.TOPICS_PER_DAY, 10) || 2)),
     tz: process.env.TZ || 'Asia/Karachi',
   };

@@ -23,9 +23,12 @@ Set `BOT_MODE` in `.env` (or pass `--mode=themes` / `--mode=topics` to `src/inde
 - `src/config.js` — Loads `.env` + `data/state.json`, forces IPv4-first DNS, validates required variables
 - `src/schedule.js` — Weekday-to-theme mapping (`Asia/Karachi`)
 - `src/prompts.js` — Prompt bank (`abstract`, `flowers`, `truckart`, `nature`, `quotes`) with 30-day repeat avoidance
-- `src/imagePrompts.js` — `IMAGE_PROMPTS.md` prompt builder & safety sanitizer for `topics.json`
-- `src/topics.js` — Approved topic selector, category rotation, `sharp` slide renderer, and `topics.json` state updates
-- `src/gemini.js` — Optional free-tier Gemini enrichment (`gemini-3.1-flash-lite` with fast multi-model fallback & 20s timeout)
+- `src/imagePrompts.js` — `IMAGE_PROMPTS.md` prompt builder, safety sanitizer, per-slide seed variation
+- `src/topics.js` — Approved topic selector (Wikipedia "on this day" priority), category rotation, `sharp` slide renderer with series branding, and `topics.json` state updates
+- `src/copywriter.js` — `CONTENT_AND_TRENDS.md` 5-slide copy via Cloudflare Workers AI text models, strict A2 word-count enforcement, number/year verification, hook rotation, and a source-derived template when the model misses the word-count bands
+- `src/captions.js` — Rotating hashtag sets and A4 caption builder (under 600 chars)
+- `src/trends.js` — Daily Wikipedia/Google Trends suggestions into `data/suggestions.json` (never posts automatically)
+- `src/gemini.js` — Optional legacy enrichment used by preflight checks
 - `src/cloudflare.js` — Primary image generator (`@cf/black-forest-labs/flux-1-schnell`) + `sharp` 1080x1080 JPEG normalization + quality checks
 - `src/huggingface.js` — Fallback image generator (`black-forest-labs/FLUX.1-schnell` via `router.huggingface.co`)
 - `src/quotes.js` — Picks 3 unused quotes and renders Noto Nastaliq Urdu + English SVG overlays
@@ -86,6 +89,15 @@ Set `BOT_MODE` in `.env` (or pass `--mode=themes` / `--mode=topics` to `src/inde
 - **Preflight & live API ping:** `npm run check` / `npm run check:online`
 - **Dry run (themes mode):** `npm run dry-run` or `node src/index.js --dry-run --theme=abstract`
 - **Dry run (topics mode):** `node scripts/post-topic.js --dry-run --allow-unapproved --topic-id=11`
+- **Preview 3 topics with different hooks:** `npm run preview:3` (saves rendered slides to `output/` and logs every slide text plus the caption)
+- **Text-only preview (no image API use):** `npm run preview:text` (logs the same slide texts and captions without generating images; useful when the daily image quota is exhausted)
+- **Find trending topic suggestions:** `npm run trends` (writes unapproved suggestions to `data/suggestions.json`; never publishes)
+- **Approve trending suggestions:**
+  ```bash
+  npm run approve -- --list
+  npm run approve -- S-20261130-04
+  ```
+  Only approved suggestions are copied into `topics.json`. Set `CAPTION_AI_NOTE=` in `.env` to remove the `Illustrated with AI.` caption line.
 - **Approve topics for posting:**
   ```bash
   node scripts/approve-topics.js --list
@@ -128,10 +140,11 @@ Set `BOT_MODE` in `.env` (or pass `--mode=themes` / `--mode=topics` to `src/inde
    # Automated setup (installs deps, fonts, sets up cron):
    bash scripts/deploy.sh
 
-   # --- OR manual cron (crontab -e): ---
-   30 19 * * * cd /home/ubuntu/ig-bot && /usr/bin/node src/index.js >> logs/cron.log 2>&1
-   0 21 * * * cd /home/ubuntu/ig-bot && /usr/bin/node scripts/check-missed-posts.js >> logs/cron.log 2>&1
-   0 3 * * 0 cd /home/ubuntu/ig-bot && /usr/bin/node scripts/refresh-token.js >> logs/cron.log 2>&1
+   # --- OR manual cron (crontab -e; UTC times shown): ---
+   0 14 * * * cd /home/ubuntu/ig-bot && /usr/bin/node src/trends.js >> logs/cron.log 2>&1
+   30 14 * * * cd /home/ubuntu/ig-bot && /usr/bin/node src/index.js >> logs/cron.log 2>&1
+   0 16 * * * cd /home/ubuntu/ig-bot && /usr/bin/node scripts/check-missed-posts.js >> logs/cron.log 2>&1
+   0 22 * * 6 cd /home/ubuntu/ig-bot && /usr/bin/node scripts/refresh-token.js >> logs/cron.log 2>&1
    ```
    *(Note: Cron runs `src/index.js` without `--dry-run`, which checks `BOT_MODE` in `.env` and posts up to `TOPICS_PER_DAY` topics. It tracks the daily count in `data/state.json` to avoid duplicates.)*
 6. **Keep the instance active & backed up:** Check `logs/cron.log` and `logs/YYYY-MM-DD.log` weekly. Keep the repository (without `.env` or `data/state.json`) backed up on GitHub, and store a copy of `.env` somewhere safe.

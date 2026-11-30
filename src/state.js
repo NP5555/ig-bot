@@ -11,6 +11,7 @@ const DEFAULT_STATE = {
   posts: [],
   usedPrompts: [],
   usedQuoteIds: [],
+  manualReview: [],
   igToken: null,
   igTokenUpdatedAt: null,
 };
@@ -32,6 +33,7 @@ function readState() {
       posts: Array.isArray(parsed.posts) ? parsed.posts : [],
       usedPrompts: Array.isArray(parsed.usedPrompts) ? parsed.usedPrompts : [],
       usedQuoteIds: Array.isArray(parsed.usedQuoteIds) ? parsed.usedQuoteIds : [],
+      manualReview: Array.isArray(parsed.manualReview) ? parsed.manualReview : [],
     };
   } catch (err) {
     throw new Error(`Failed to read state file (${STATE_PATH}): ${err.message}`);

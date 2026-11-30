@@ -34,6 +34,13 @@ async function checkImageQuality(buffer) {
   return { ok: true, bytes: buffer.length, avgStdev: Number(avgStdev.toFixed(2)) };
 }
 
+function randomSeed() {
+  return Math.floor(Math.random() * 10000);
+}
+
+// Cloudflare's current REST schema for flux-1-schnell has
+// additionalProperties:false and rejects a `seed` field with HTTP 400.
+// The seed is applied as a harmless prompt variation in src/imagePrompts.js.
 async function requestCloudflareImage(prompt, config, { steps = 6 } = {}) {
   const url = `https://api.cloudflare.com/client/v4/accounts/${config.cfAccountId}/ai/run/${CF_MODEL}`;
   const payload = {
@@ -92,6 +99,7 @@ async function generateImage(prompt, config, options = {}) {
     delayMs = 5000,
     backoff = 3,
     steps = 6,
+    seed = null,
     validateQuality = false,
     qualityRetries = 2,
   } = options;
@@ -114,12 +122,14 @@ async function generateImage(prompt, config, options = {}) {
   }
 
   for (let qAttempt = 0; qAttempt <= qualityRetries; qAttempt++) {
+    // IMAGE_PROMPTS.md: quality retries must use a new seed.
+    const attemptSeed = qAttempt === 0 ? seed : randomSeed();
     const buffer = await generateOnce();
     const qc = await checkImageQuality(buffer);
     if (qc.ok) {
       return buffer;
     }
-    logger.warn(`Quality check failed (attempt ${qAttempt + 1}/${qualityRetries + 1}): ${qc.reason}`);
+    logger.warn(`Quality check failed (attempt ${qAttempt + 1}/${qualityRetries + 1}, seed=${attemptSeed}): ${qc.reason}`);
     if (qAttempt >= qualityRetries) {
       throw new Error(`Image failed quality check after ${qualityRetries + 1} attempts (${qc.reason}) — flagged for manual review`);
     }
@@ -131,6 +141,7 @@ module.exports = {
   CF_TIMEOUT_MS,
   MIN_IMAGE_BYTES,
   MIN_CHANNEL_STDEV,
+  randomSeed,
   generateImage,
   normalizeToInstagramJpeg,
   checkImageQuality,

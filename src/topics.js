@@ -24,7 +24,7 @@ function saveTopicsFile(data) {
  * Pick the next unposted topic where approved === true.
  * Never picks the same category more than twice in a row and rotates categories.
  */
-function pickNextTopic({ topicId = null, requireApproved = true, allowPosted = false, recentCategories = [] } = {}) {
+function pickNextTopic({ topicId = null, requireApproved = true, allowPosted = false, recentCategories = [], today = null, excludeIds = [] } = {}) {
   const data = loadTopicsFile();
 
   if (topicId !== null && topicId !== undefined) {
@@ -41,13 +41,26 @@ function pickNextTopic({ topicId = null, requireApproved = true, allowPosted = f
     return { topic: exact, data };
   }
 
-  const candidates = data.topics.filter((t) => (!requireApproved || t.approved === true) && !t.posted);
+  const excluded = new Set(excludeIds.map(Number));
+  const candidates = data.topics.filter((t) => (
+    (!requireApproved || t.approved === true)
+    && !t.posted
+    && !excluded.has(Number(t.id))
+  ));
   if (candidates.length === 0) {
     throw new Error(
       requireApproved
         ? 'No unposted approved topics found in topics.json (set "approved": true on topics you want to post).'
         : 'No unposted topics remaining in topics.json.'
     );
+  }
+
+  // B3.7: approved Wikipedia "on this day" suggestions win on their matching date.
+  if (today) {
+    const datedSuggestion = candidates.find((t) => (
+      t.source === 'Wikipedia' && t.onThisDayDate === today && !t.needsReview
+    ));
+    if (datedSuggestion) return { topic: datedSuggestion, data };
   }
 
   const lastTwoSame =
@@ -169,16 +182,21 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function buildSlideSvg(slide, textPosition = 'bottom') {
+function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
   const width = 1080;
   const height = 1080;
+  const isHook = slide.slideIndex === 0;
 
   const headingLines = slide.heading ? wrapLines(slide.heading, 28) : [];
-  const bodyLines = slide.body ? wrapLines(slide.body, 38) : [];
+  // A5: hook uses large text; other slides stay smaller and fit within 3 lines.
+  const bodyLines = slide.body ? wrapLines(slide.body, isHook ? 24 : 42) : [];
 
-  const labelHeight = slide.label ? 36 : 0;
+  const headingFont = 44;
+  const bodyFont = isHook ? 52 : 34;
+  const bodyLineHeight = isHook ? 62 : 46;
+  const labelHeight = slide.label ? 30 : 0;
   const headingHeight = headingLines.length * 54;
-  const bodyHeight = bodyLines.length * 44;
+  const bodyHeight = bodyLines.length * bodyLineHeight;
   const gap = headingLines.length && bodyLines.length ? 22 : 0;
   const blockHeight = labelHeight + headingHeight + gap + bodyHeight;
 
@@ -189,24 +207,24 @@ function buildSlideSvg(slide, textPosition = 'bottom') {
   if (textPosition === 'top') {
     startY = 82;
     gradientDef = `<linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0.72"/>
-      <stop offset="48%" stop-color="#000000" stop-opacity="0.48"/>
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.58"/>
+      <stop offset="45%" stop-color="#000000" stop-opacity="0.38"/>
       <stop offset="80%" stop-color="#000000" stop-opacity="0.0"/>
     </linearGradient>`;
     rectOverlay = `<rect x="0" y="0" width="${width}" height="${height}" fill="url(#scrim)"/>`;
   } else if (textPosition === 'center') {
     startY = Math.max(64, Math.round((height - blockHeight) / 2));
     gradientDef = `<radialGradient id="scrim" cx="50%" cy="50%" r="68%">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0.68"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
     </radialGradient>`;
     rectOverlay = `<rect x="0" y="0" width="${width}" height="${height}" fill="url(#scrim)"/>`;
   } else {
-    startY = Math.max(64, height - blockHeight - 86);
+    startY = Math.max(64, height - blockHeight - (isHook ? 96 : 110));
     gradientDef = `<linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="25%" stop-color="#000000" stop-opacity="0.0"/>
-      <stop offset="65%" stop-color="#000000" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.80"/>
+      <stop offset="20%" stop-color="#000000" stop-opacity="0.0"/>
+      <stop offset="60%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.62"/>
     </linearGradient>`;
     rectOverlay = `<rect x="0" y="0" width="${width}" height="${height}" fill="url(#scrim)"/>`;
   }
@@ -216,7 +234,7 @@ function buildSlideSvg(slide, textPosition = 'bottom') {
 
   if (slide.label) {
     elements.push(
-      `<text x="540" y="${cursorY + 22}" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="700" letter-spacing="3" fill="#F4C95D">${escapeXml(slide.label.toUpperCase())}</text>`
+      `<text x="540" y="${cursorY + 20}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="#F4C95D">${escapeXml(slide.label.toUpperCase())}</text>`
     );
     cursorY += labelHeight + 10;
   }
@@ -224,17 +242,37 @@ function buildSlideSvg(slide, textPosition = 'bottom') {
   headingLines.forEach((line, idx) => {
     const y = cursorY + 42 + idx * 54;
     elements.push(
-      `<text x="540" y="${y}" text-anchor="middle" font-family="Noto Serif, DejaVu Serif, Georgia, serif" font-size="44" font-weight="700" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
+      `<text x="540" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${headingFont}" font-weight="700" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
     );
   });
   cursorY += headingHeight + gap;
 
   bodyLines.forEach((line, idx) => {
-    const y = cursorY + 32 + idx * 44;
+    const y = cursorY + (isHook ? 46 : 34) + idx * bodyLineHeight;
     elements.push(
-      `<text x="540" y="${y}" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="31" font-weight="400" fill="#F3F4F6" filter="url(#shadow)">${escapeXml(line)}</text>`
+      `<text x="540" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${bodyFont}" font-weight="${isHook ? 800 : 500}" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
     );
   });
+
+  // A5: small counter and page name in the corners at low opacity.
+  const pageName = options.pageName ? escapeXml(options.pageName) : '';
+  if (pageName) {
+    elements.push(
+      `<text x="42" y="1042" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${pageName}</text>`
+    );
+  }
+  if (options.slideNumber && options.totalSlides) {
+    elements.push(
+      `<text x="1038" y="1042" text-anchor="end" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${options.slideNumber}/${options.totalSlides}</text>`
+    );
+  }
+
+  // A6: recurring series name on slides 1 and 5.
+  if (options.seriesName && (slide.slideIndex === 0 || slide.slideIndex === 4)) {
+    elements.unshift(
+      `<text x="42" y="58" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="700" letter-spacing="2" fill="#F4C95D" fill-opacity="0.62">${escapeXml(options.seriesName.toUpperCase())}</text>`
+    );
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs>
@@ -248,8 +286,8 @@ function buildSlideSvg(slide, textPosition = 'bottom') {
 </svg>`;
 }
 
-async function renderHistorySlide(imageBuffer, slide, textPosition) {
-  const svg = buildSlideSvg(slide, textPosition);
+async function renderHistorySlide(imageBuffer, slide, textPosition, options = {}) {
+  const svg = buildSlideSvg(slide, textPosition, options);
   return sharp(imageBuffer)
     .resize(1080, 1080, { fit: 'cover', position: 'centre' })
     .composite([{ input: Buffer.from(svg, 'utf8'), top: 0, left: 0 }])

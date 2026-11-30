@@ -9,14 +9,9 @@ const huggingface = require('../src/huggingface');
 const { uploadImage } = require('../src/storage');
 const { publishCarousel, refreshTokenIfDue } = require('../src/instagram');
 const { sendTelegram } = require('../src/notify');
-const { enrichTopicWithGemini } = require('../src/gemini');
-const {
-  pickNextTopic,
-  markTopicPosted,
-  buildTopicSlides,
-  renderHistorySlide,
-  buildTopicCaption,
-} = require('../src/topics');
+const { generateCopy } = require('../src/copywriter');
+const { buildCaption } = require('../src/captions');
+const { pickNextTopic, markTopicPosted } = require('../src/topics');
 
 const OUTPUT_DIR = path.resolve(__dirname, '..', 'output');
 
@@ -26,10 +21,11 @@ function getArgValue(flag) {
   return match ? match.slice(prefix.length) : null;
 }
 
-async function generateSlideWithFallback(prompt, config, { steps }) {
+async function generateSlideWithFallback(prompt, config, { steps, seed }) {
   try {
     return await cloudflare.generateImage(prompt, config, {
       steps,
+      seed,
       validateQuality: true,
       qualityRetries: 2,
     });
@@ -43,61 +39,88 @@ async function generateSlideWithFallback(prompt, config, { steps }) {
   }
 }
 
+function flagForManualReview(today, topicId, reason) {
+  updateState((s) => ({
+    ...s,
+    manualReview: [
+      ...(Array.isArray(s.manualReview) ? s.manualReview : []),
+      { date: today, topicId: topicId || null, reason: String(reason).slice(0, 500) },
+    ].slice(-50),
+  }));
+}
+
 /**
  * Post a single topic carousel.
  * Returns { topicId, mediaId } on success, or null if skipped.
  */
-async function postOneTopic({ config, today, recentCategories, isDryRun, allowUnapproved, force, topicId, postNumber = 1 }) {
+async function postOneTopic({ config, today, recentCategories, isDryRun, textOnly = false, allowUnapproved, force, topicId, postNumber = 1, state, excludeIds = [] }) {
   const { topic } = pickNextTopic({
     topicId,
     requireApproved: !allowUnapproved,
-    allowPosted: isDryRun || force,
+    // Never preview or publish a topic that is already marked posted unless
+    // the owner explicitly passes --force.
+    allowPosted: force,
     recentCategories,
+    today,
+    excludeIds,
   });
 
   logger.info(
     `[Post ${postNumber}] Selected topic #${topic.id}: "${topic.title}" (category=${topic.category}, dryRun=${isDryRun})`
   );
 
-  let enriched = null;
-  if (config.geminiApiKey) {
-    try {
-      enriched = await enrichTopicWithGemini(topic, config);
-    } catch (gemErr) {
-      logger.warn(`Gemini enrichment failed (${gemErr.message}); falling back to summary text.`);
+  const copy = await generateCopy(topic, config, {
+    lastHookFormula: state.lastHookFormula || null,
+  });
+  if (!isDryRun && copy.needsManualReview) {
+    flagForManualReview(today, topic.id, copy.warnings?.join('; ') || 'Source-only fallback copy used');
+  }
+  const captionResult = buildCaption(topic, copy, config, {
+    hashtagSetIndex: Number(state.hashtagSetIndex) || 0,
+  });
+  const caption = captionResult.caption;
+
+  const images = [];
+  if (!textOnly) {
+    for (let i = 0; i < copy.slides.length; i++) {
+      const slide = copy.slides[i];
+      const { prompt, steps, textPosition, role, seed } = buildPrompt(topic, slide.slideIndex);
+
+      logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}) prompt: ${prompt}`);
+      const bgBuffer = await generateSlideWithFallback(prompt, config, { steps, seed });
+      const rendered = await renderSlide(bgBuffer, slide, textPosition, config);
+      images.push(rendered);
     }
   }
 
-  const slides = buildTopicSlides(topic, enriched);
-  const images = [];
-
-  for (let i = 0; i < slides.length; i++) {
-    const slide = slides[i];
-    const { prompt, steps, textPosition, role } = buildPrompt(topic, slide.slideIndex);
-
-    logger.info(`Slide ${i + 1}/${slides.length} (role=${role}, steps=${steps}) prompt: ${prompt}`);
-    const bgBuffer = await generateSlideWithFallback(prompt, config, { steps });
-    const rendered = await renderHistorySlide(bgBuffer, slide, textPosition);
-    images.push(rendered);
-  }
-
-  const caption = buildTopicCaption(topic, enriched);
-
   if (isDryRun) {
-    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-    const savedPaths = images.map((buf, idx) => {
-      const filename = `${today}-topic-${topic.id}-slide-${idx + 1}.jpg`;
-      const outPath = path.join(OUTPUT_DIR, filename);
-      fs.writeFileSync(outPath, buf);
-      return outPath;
-    });
+    let savedCount = 0;
+    if (!textOnly) {
+      fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+      images.forEach((buf, idx) => {
+        const filename = `${today}-topic-${topic.id}-slide-${idx + 1}.jpg`;
+        fs.writeFileSync(path.join(OUTPUT_DIR, filename), buf);
+        savedCount++;
+      });
+    }
 
-    logger.info(`[Post ${postNumber}] Dry run complete for topic #${topic.id}. Saved ${savedPaths.length} slides:`);
-    savedPaths.forEach((p, idx) => {
-      logger.info(`  [${idx + 1}] ${p} | ${slides[idx].heading || slides[idx].label}: ${slides[idx].body}`);
+    logger.info(
+      `[Post ${postNumber}] ${textOnly ? 'Text-only preview' : 'Dry run'} complete for topic #${topic.id}. ` +
+      (textOnly ? 'No images generated.' : `Saved ${savedCount} slides:`)
+    );
+    copy.slides.forEach((slide, idx) => {
+      logger.info(
+        `  [${idx + 1}/${copy.slides.length}] ${slide.label} (${slide.words} words): ${slide.body}`
+      );
     });
-    logger.info(`Caption preview:\n${caption}`);
-    return { topicId: topic.id, mediaId: null, category: topic.category };
+    logger.info(`Caption (${caption.length} chars):\n${caption}`);
+    return {
+      topicId: topic.id,
+      mediaId: null,
+      category: topic.category,
+      hookFormula: copy.hookFormula,
+      nextHashtagSetIndex: captionResult.nextHashtagSetIndex,
+    };
   }
 
   const urls = [];
@@ -113,7 +136,13 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, allowUn
   markTopicPosted(topic.id, today);
 
   logger.info(`[Post ${postNumber}] Published topic #${topic.id} ("${topic.title}") carousel! Media ID: ${mediaId}`);
-  return { topicId: topic.id, mediaId, category: topic.category };
+  return {
+    topicId: topic.id,
+    mediaId,
+    category: topic.category,
+    hookFormula: copy.hookFormula,
+    nextHashtagSetIndex: captionResult.nextHashtagSetIndex,
+  };
 }
 
 /**
@@ -123,10 +152,16 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, allowUn
  */
 async function runTopicPost({
   isDryRun = process.argv.includes('--dry-run'),
+  textOnly = process.argv.includes('--text-only'),
   allowUnapproved = process.argv.includes('--allow-unapproved'),
   force = process.argv.includes('--force'),
   topicId = getArgValue('--topic-id'),
+  count = getArgValue('--count'),
 } = {}) {
+  if (textOnly && !isDryRun) {
+    throw new Error('--text-only can only be used with --dry-run');
+  }
+
   const config = loadConfig(
     isDryRun ? { required: ['CF_ACCOUNT_ID', 'CF_API_TOKEN'] } : undefined
   );
@@ -143,8 +178,9 @@ async function runTopicPost({
       ? (state.topicPostCountToday || 1)
       : 0;
 
-  // If a specific topic is requested, just do that one
-  const totalWanted = topicId ? 1 : config.topicsPerDay;
+  // A specific topic or an explicit preview count means one/short run.
+  const requestedCount = count ? Math.max(1, Math.min(10, parseInt(count, 10) || 1)) : null;
+  const totalWanted = topicId || requestedCount ? (requestedCount || 1) : config.topicsPerDay;
   const remaining = totalWanted - alreadyPostedToday;
 
   if (!isDryRun && !force && remaining <= 0) {
@@ -164,6 +200,9 @@ async function runTopicPost({
   const postsToMake = force ? (topicId ? 1 : totalWanted) : remaining;
   let lastMediaId = state.lastMediaId;
   let successCount = 0;
+  let lastHookFormula = state.lastHookFormula || null;
+  let hashtagSetIndex = Number(state.hashtagSetIndex) || 0;
+  const usedTopicIds = [];
 
   for (let p = 0; p < postsToMake; p++) {
     const postNumber = alreadyPostedToday + p + 1;
@@ -173,15 +212,21 @@ async function runTopicPost({
         today,
         recentCategories,
         isDryRun,
+        textOnly: isDryRun && textOnly,
         allowUnapproved,
         force,
         topicId: p === 0 ? topicId : null, // only first post uses explicit topicId
         postNumber,
+        state: { ...state, lastHookFormula, hashtagSetIndex },
+        excludeIds: usedTopicIds,
       });
 
       if (result) {
         recentCategories = [...recentCategories, result.category].slice(-10);
+        usedTopicIds.push(result.topicId);
         if (result.mediaId) lastMediaId = result.mediaId;
+        if (result.hookFormula) lastHookFormula = result.hookFormula;
+        if (result.nextHashtagSetIndex !== undefined) hashtagSetIndex = result.nextHashtagSetIndex;
         successCount++;
 
         // Update state after each successful post (not just at the end)
@@ -190,20 +235,25 @@ async function runTopicPost({
             ...s,
             lastTopicPostDate: today,
             lastPostDate: today,
-            lastMediaId: lastMediaId,
+            lastMediaId,
             topicPostCountToday: alreadyPostedToday + successCount,
             recentTopicCategories: recentCategories,
+            lastHookFormula,
+            hashtagSetIndex,
           }));
         }
 
         // Brief pause between posts to be kind to Instagram API (30s)
-        if (p < postsToMake - 1) {
+        if (!isDryRun && p < postsToMake - 1) {
           logger.info(`Waiting 30 seconds before next topic post...`);
           await new Promise((r) => setTimeout(r, 30000));
         }
       }
     } catch (postErr) {
       logger.error(`[Post ${postNumber}] Failed: ${postErr.message}`);
+      if (/manual review/i.test(postErr.message)) {
+        flagForManualReview(today, topicId || null, postErr.message);
+      }
       await sendTelegram(`ig-bot: topic post ${postNumber}/${totalWanted} failed: ${postErr.message}`, config).catch(() => {});
       // Continue to next post if we have more
       if (p < postsToMake - 1) {
@@ -217,6 +267,17 @@ async function runTopicPost({
   }
 
   logger.info(`Daily topic run complete: ${successCount}/${postsToMake} topic(s) posted for ${today}.`);
+}
+
+// A5: shared layout renderer (series name, slide counter, page name).
+async function renderSlide(imageBuffer, slide, textPosition, config) {
+  const { renderHistorySlide } = require('../src/topics');
+  return renderHistorySlide(imageBuffer, slide, textPosition, {
+    seriesName: config.seriesName,
+    pageName: config.pageName,
+    slideNumber: slide.slideIndex + 1,
+    totalSlides: 5,
+  });
 }
 
 if (require.main === module) {
