@@ -6,6 +6,7 @@ const { readState, updateState } = require('../src/state');
 const { buildPrompt } = require('../src/imagePrompts');
 const cloudflare = require('../src/cloudflare');
 const huggingface = require('../src/huggingface');
+const pollinations = require('../src/pollinations');
 const { uploadImage } = require('../src/storage');
 const { publishCarousel, refreshTokenIfDue } = require('../src/instagram');
 const { sendTelegram } = require('../src/notify');
@@ -30,11 +31,19 @@ async function generateSlideWithFallback(prompt, config, { steps, seed }) {
       qualityRetries: 2,
     });
   } catch (cfErr) {
-    logger.warn(`Cloudflare failed (${cfErr.message}); attempting Hugging Face fallback...`);
+    logger.warn(`Cloudflare failed (${cfErr.message}); attempting Pollinations fallback...`);
     try {
-      return await huggingface.generateImage(prompt, config);
-    } catch (hfErr) {
-      throw new Error(`Both Cloudflare (${cfErr.message}) and Hugging Face (${hfErr.message}) failed`);
+      return await pollinations.generateImage(prompt, config, { seed });
+    } catch (pollinationsErr) {
+      logger.warn(`Pollinations failed (${pollinationsErr.message}); attempting Hugging Face fallback...`);
+      try {
+        return await huggingface.generateImage(prompt, config);
+      } catch (hfErr) {
+        throw new Error(
+          `Cloudflare (${cfErr.message}), Pollinations (${pollinationsErr.message}) and ` +
+          `Hugging Face (${hfErr.message}) all failed`
+        );
+      }
     }
   }
 }
