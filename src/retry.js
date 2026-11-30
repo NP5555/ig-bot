@@ -6,7 +6,14 @@ function sleep(ms) {
  * Retry an async function up to `tries` times with configurable delay and backoff.
  * Default: 3 tries, 5s then 15s backoff (delayMs=5000, backoff=3).
  */
-async function retry(fn, { tries = 3, delayMs = 5000, backoff = 3, shouldRetry, onRetry } = {}) {
+async function retry(fn, {
+  tries = 3,
+  delayMs = 5000,
+  backoff = 3,
+  shouldRetry,
+  onRetry,
+  respectRetryAfter = false,
+} = {}) {
   let lastError;
   for (let attempt = 1; attempt <= tries; attempt++) {
     try {
@@ -19,7 +26,9 @@ async function retry(fn, { tries = 3, delayMs = 5000, backoff = 3, shouldRetry, 
       if (typeof shouldRetry === 'function' && !shouldRetry(err, attempt)) {
         break;
       }
-      const waitMs = delayMs * Math.pow(backoff, attempt - 1);
+      const waitMs = respectRetryAfter && Number.isFinite(err?.retryAfterMs)
+        ? err.retryAfterMs
+        : delayMs * Math.pow(backoff, attempt - 1);
       if (typeof onRetry === 'function') {
         onRetry(err, attempt, waitMs);
       }
