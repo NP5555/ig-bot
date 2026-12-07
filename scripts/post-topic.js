@@ -7,12 +7,13 @@ const { buildPrompt } = require('../src/imagePrompts');
 const cloudflare = require('../src/cloudflare');
 const huggingface = require('../src/huggingface');
 const pollinations = require('../src/pollinations');
-const { uploadImage } = require('../src/storage');
-const { publishCarousel, refreshTokenIfDue } = require('../src/instagram');
+const { uploadImage, uploadVideo } = require('../src/storage');
+const { publishCarousel, publishReel, refreshTokenIfDue } = require('../src/instagram');
 const { sendTelegram } = require('../src/notify');
 const { generateCopy } = require('../src/copywriter');
 const { buildCaption } = require('../src/captions');
 const { pickNextTopic, markTopicPosted } = require('../src/topics');
+const { createReelVideo, cleanupReelTemp } = require('../src/reel');
 
 const OUTPUT_DIR = path.resolve(__dirname, '..', 'output');
 
@@ -77,10 +78,10 @@ function flagForManualReview(today, topicId, reason) {
 }
 
 /**
- * Post a single topic carousel.
+ * Post a single topic as a carousel (default) or Reel.
  * Returns { topicId, mediaId } on success, or null if skipped.
  */
-async function postOneTopic({ config, today, recentCategories, isDryRun, textOnly = false, allowUnapproved, force, topicId, postNumber = 1, state, excludeIds = [] }) {
+async function postOneTopic({ config, today, recentCategories, isDryRun, textOnly = false, allowUnapproved, force, topicId, postNumber = 1, state, excludeIds = [], format = 'carousel' }) {
   const { topic } = pickNextTopic({
     topicId,
     requireApproved: !allowUnapproved,
@@ -97,7 +98,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   if (!excludeIds.includes(topic.id)) excludeIds.push(topic.id);
 
   logger.info(
-    `[Post ${postNumber}] Selected topic #${topic.id}: "${topic.title}" (category=${topic.category}, dryRun=${isDryRun})`
+    `[Post ${postNumber}] Selected topic #${topic.id}: "${topic.title}" (category=${topic.category}, format=${format}, dryRun=${isDryRun})`
   );
 
   const copy = await generateCopy(topic, config, {
@@ -112,32 +113,46 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   const caption = captionResult.caption;
 
   const images = [];
+  const isReel = format === 'reel';
+  const renderSize = isReel ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
+
   if (!textOnly) {
     for (let i = 0; i < copy.slides.length; i++) {
       const slide = copy.slides[i];
       const { prompt, steps, textPosition, role, seed } = buildPrompt(topic, slide.slideIndex);
 
-      logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}) prompt: ${prompt}`);
+      logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}, ${renderSize.width}x${renderSize.height}) prompt: ${prompt}`);
       const bgBuffer = await generateSlideWithFallback(prompt, config, { steps, seed });
-      const rendered = await renderSlide(bgBuffer, slide, textPosition, config);
+      const rendered = await renderSlide(bgBuffer, slide, textPosition, config, renderSize);
       images.push(rendered);
     }
   }
 
   if (isDryRun) {
+    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
     let savedCount = 0;
+    let reelPath = null;
     if (!textOnly) {
-      fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-      images.forEach((buf, idx) => {
-        const filename = `${today}-topic-${topic.id}-slide-${idx + 1}.jpg`;
-        fs.writeFileSync(path.join(OUTPUT_DIR, filename), buf);
-        savedCount++;
-      });
+      if (isReel) {
+        const outPath = path.join(OUTPUT_DIR, `${today}-topic-${topic.id}-reel.mp4`);
+        const result = await createReelVideo(images, { outputPath: outPath, durationSec: config.reelDurationSec || 30, config });
+        reelPath = result.outputPath;
+        savedCount = images.length;
+        // keep tmp dir only if outside output; cleanup temp files
+        cleanupReelTemp(result.outputPath === outPath ? { tmpDir: result.tmpDir } : result);
+        // but don't delete the output itself (it's in OUTPUT_DIR, not tmpDir)
+      } else {
+        images.forEach((buf, idx) => {
+          const filename = `${today}-topic-${topic.id}-slide-${idx + 1}.jpg`;
+          fs.writeFileSync(path.join(OUTPUT_DIR, filename), buf);
+          savedCount++;
+        });
+      }
     }
 
     logger.info(
-      `[Post ${postNumber}] ${textOnly ? 'Text-only preview' : 'Dry run'} complete for topic #${topic.id}. ` +
-      (textOnly ? 'No images generated.' : `Saved ${savedCount} slides:`)
+      `[Post ${postNumber}] ${textOnly ? 'Text-only preview' : 'Dry run'} complete for topic #${topic.id} (${format}). ` +
+      (textOnly ? 'No images generated.' : isReel ? `Rendered ${savedCount} slides into Reel: ${reelPath}` : `Saved ${savedCount} slides:`)
     );
     copy.slides.forEach((slide, idx) => {
       logger.info(
@@ -151,28 +166,45 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
       category: topic.category,
       hookFormula: copy.hookFormula,
       nextHashtagSetIndex: captionResult.nextHashtagSetIndex,
+      format,
+      reelPath,
     };
   }
 
-  const urls = [];
-  for (let i = 0; i < images.length; i++) {
-    logger.info(`Uploading slide ${i + 1}/${images.length} to Cloudinary...`);
-    const url = await uploadImage(images[i], config, {
-      publicId: `${today}-topic-${topic.id}-slide-${i + 1}`,
-    });
-    urls.push(url);
+  let mediaId;
+  if (isReel) {
+    const result = await createReelVideo(images, { durationSec: config.reelDurationSec || 30, config });
+    try {
+      logger.info(`Uploading Reel video to Cloudinary...`);
+      const videoUrl = await uploadVideo(result.outputPath, config, {
+        publicId: `${today}-topic-${topic.id}-reel`,
+      });
+      mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: true });
+    } finally {
+      cleanupReelTemp(result);
+    }
+  } else {
+    const urls = [];
+    for (let i = 0; i < images.length; i++) {
+      logger.info(`Uploading slide ${i + 1}/${images.length} to Cloudinary...`);
+      const url = await uploadImage(images[i], config, {
+        publicId: `${today}-topic-${topic.id}-slide-${i + 1}`,
+      });
+      urls.push(url);
+    }
+    mediaId = await publishCarousel(urls, caption, config);
   }
 
-  const mediaId = await publishCarousel(urls, caption, config);
   markTopicPosted(topic.id, today);
 
-  logger.info(`[Post ${postNumber}] Published topic #${topic.id} ("${topic.title}") carousel! Media ID: ${mediaId}`);
+  logger.info(`[Post ${postNumber}] Published topic #${topic.id} ("${topic.title}") ${format}! Media ID: ${mediaId}`);
   return {
     topicId: topic.id,
     mediaId,
     category: topic.category,
     hookFormula: copy.hookFormula,
     nextHashtagSetIndex: captionResult.nextHashtagSetIndex,
+    format,
   };
 }
 
@@ -188,9 +220,13 @@ async function runTopicPost({
   force = process.argv.includes('--force'),
   topicId = getArgValue('--topic-id'),
   count = getArgValue('--count'),
+  format = (process.argv.includes('--reel') ? 'reel' : (getArgValue('--format') || 'carousel')),
 } = {}) {
   if (textOnly && !isDryRun) {
     throw new Error('--text-only can only be used with --dry-run');
+  }
+  if (!['carousel', 'reel'].includes(format)) {
+    throw new Error(`Invalid format "${format}". Use "carousel" or "reel".`);
   }
 
   const config = loadConfig(
@@ -250,6 +286,7 @@ async function runTopicPost({
         postNumber,
         state: { ...state, lastHookFormula, hashtagSetIndex },
         excludeIds: usedTopicIds,
+        format,
       });
 
       if (result) {
@@ -308,13 +345,15 @@ async function runTopicPost({
 }
 
 // A5: shared layout renderer (series name, slide counter, page name).
-async function renderSlide(imageBuffer, slide, textPosition, config) {
+async function renderSlide(imageBuffer, slide, textPosition, config, size = {}) {
   const { renderHistorySlide } = require('../src/topics');
   return renderHistorySlide(imageBuffer, slide, textPosition, {
     seriesName: config.seriesName,
     pageName: config.pageName,
     slideNumber: slide.slideIndex + 1,
     totalSlides: 5,
+    width: size.width || 1080,
+    height: size.height || 1080,
   });
 }
 

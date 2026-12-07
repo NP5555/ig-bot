@@ -121,8 +121,8 @@ async function igRequest(endpoint, { method = 'GET', params = {}, apiBase = IG_A
   return data;
 }
 
-async function waitForContainerReady(containerId, accessToken, apiBase = IG_API_BASE) {
-  const maxAttempts = Math.ceil(POLL_MAX_WAIT_MS / POLL_INTERVAL_MS);
+async function waitForContainerReady(containerId, accessToken, apiBase = IG_API_BASE, { maxWaitMs = POLL_MAX_WAIT_MS } = {}) {
+  const maxAttempts = Math.ceil(maxWaitMs / POLL_INTERVAL_MS);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let status;
@@ -132,7 +132,7 @@ async function waitForContainerReady(containerId, accessToken, apiBase = IG_API_
           method: 'GET',
           apiBase,
           params: {
-            fields: 'status_code',
+            fields: 'status_code,status',
             access_token: accessToken,
           },
         }),
@@ -152,7 +152,7 @@ async function waitForContainerReady(containerId, accessToken, apiBase = IG_API_
       return;
     }
     if (code === 'ERROR' || code === 'EXPIRED') {
-      throw new Error(`Instagram container ${containerId} failed with status ${code}`);
+      throw new Error(`Instagram container ${containerId} failed with status ${code}${status.status ? ` (${status.status})` : ''}`);
     }
 
     if (attempt < maxAttempts) {
@@ -160,7 +160,7 @@ async function waitForContainerReady(containerId, accessToken, apiBase = IG_API_
     }
   }
 
-  throw new Error(`Timed out waiting for Instagram container ${containerId} after ${POLL_MAX_WAIT_MS / 1000}s`);
+  throw new Error(`Timed out waiting for Instagram container ${containerId} after ${maxWaitMs / 1000}s`);
 }
 
 function isTransientIgError(err) {
@@ -317,6 +317,77 @@ async function publishCarousel(imageUrls, caption, config) {
   return published.id;
 }
 
+async function publishReel(videoUrl, caption, config, { coverUrl, shareToFeed = true } = {}) {
+  if (!videoUrl) throw new Error('publishReel requires a video URL');
+
+  const { igUserId, igAccessToken } = config;
+  const apiBase = resolveApiBase(config);
+
+  const params = {
+    media_type: 'REELS',
+    video_url: videoUrl,
+    caption,
+    share_to_feed: shareToFeed ? 'true' : 'false',
+    access_token: igAccessToken,
+  };
+  if (coverUrl) params.cover_url = coverUrl;
+
+  logger.info(`Creating Instagram Reel container (${apiBase})...`);
+  const container = await igRequestWithRetry(`/${IG_API_VERSION}/${igUserId}/media`, {
+    method: 'POST',
+    apiBase,
+    params,
+  });
+
+  if (!container.id) {
+    throw new Error('Missing Reel container ID from Instagram API');
+  }
+
+  // Video processing can take longer than images.
+  await waitForContainerReady(container.id, igAccessToken, apiBase, { maxWaitMs: 300000 });
+
+  logger.info(`Publishing Instagram Reel container ${container.id}...`);
+  let published;
+  try {
+    published = await igRequest(`/${IG_API_VERSION}/${igUserId}/media_publish`, {
+      method: 'POST',
+      apiBase,
+      params: {
+        creation_id: container.id,
+        access_token: igAccessToken,
+      },
+    });
+  } catch (err) {
+    logger.warn(`Publish call failed for Reel container ${container.id}: ${err.message}`);
+    try {
+      const recovered = await findRecentPublishedMedia(caption, config, { withinMinutes: 20 });
+      if (recovered && recovered.id) {
+        logger.warn(`Recovered published media ${recovered.id} after Reel publish error; treating as success.`);
+        updateState((s) => ({ ...s, lastMediaId: recovered.id }));
+        return recovered.id;
+      }
+    } catch (lookupErr) {
+      logger.warn(`Could not confirm Reel publish status after error: ${lookupErr.message}`);
+    }
+    if (isRateLimitError(err)) {
+      err.rateLimited = true;
+    }
+    err.publishUncertain = true;
+    throw err;
+  }
+
+  if (!published.id) {
+    throw new Error('Instagram Reel publish did not return a media ID');
+  }
+
+  updateState((s) => ({
+    ...s,
+    lastMediaId: published.id,
+  }));
+
+  return published.id;
+}
+
 async function refreshToken(config) {
   const currentToken = config.igAccessToken;
   if (!currentToken) {
@@ -410,6 +481,7 @@ module.exports = {
   resolveApiBase,
   buildCaption,
   publishCarousel,
+  publishReel,
   refreshToken,
   refreshTokenIfDue,
 };

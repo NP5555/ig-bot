@@ -183,9 +183,10 @@ function escapeXml(str) {
 }
 
 function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
-  const width = 1080;
-  const height = 1080;
+  const width = options.width || 1080;
+  const height = options.height || 1080;
   const isHook = slide.slideIndex === 0;
+  const cx = Math.round(width / 2);
 
   const headingLines = slide.heading ? wrapLines(slide.heading, 28) : [];
   // A5: hook uses large text; other slides stay smaller and fit within 3 lines.
@@ -234,7 +235,7 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
 
   if (slide.label) {
     elements.push(
-      `<text x="540" y="${cursorY + 20}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="#F4C95D">${escapeXml(slide.label.toUpperCase())}</text>`
+      `<text x="${cx}" y="${cursorY + 20}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="#F4C95D">${escapeXml(slide.label.toUpperCase())}</text>`
     );
     cursorY += labelHeight + 10;
   }
@@ -242,7 +243,7 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
   headingLines.forEach((line, idx) => {
     const y = cursorY + 42 + idx * 54;
     elements.push(
-      `<text x="540" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${headingFont}" font-weight="700" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
+      `<text x="${cx}" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${headingFont}" font-weight="700" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
     );
   });
   cursorY += headingHeight + gap;
@@ -250,7 +251,7 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
   bodyLines.forEach((line, idx) => {
     const y = cursorY + (isHook ? 46 : 34) + idx * bodyLineHeight;
     elements.push(
-      `<text x="540" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${bodyFont}" font-weight="${isHook ? 800 : 500}" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
+      `<text x="${cx}" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${bodyFont}" font-weight="${isHook ? 800 : 500}" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
     );
   });
 
@@ -258,12 +259,12 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
   const pageName = options.pageName ? escapeXml(options.pageName) : '';
   if (pageName) {
     elements.push(
-      `<text x="42" y="1042" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${pageName}</text>`
+      `<text x="42" y="${height - 38}" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${pageName}</text>`
     );
   }
   if (options.slideNumber && options.totalSlides) {
     elements.push(
-      `<text x="1038" y="1042" text-anchor="end" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${options.slideNumber}/${options.totalSlides}</text>`
+      `<text x="${width - 42}" y="${height - 38}" text-anchor="end" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="18" fill="#FFFFFF" fill-opacity="0.38">${options.slideNumber}/${options.totalSlides}</text>`
     );
   }
 
@@ -287,9 +288,11 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
 }
 
 async function renderHistorySlide(imageBuffer, slide, textPosition, options = {}) {
-  const svg = buildSlideSvg(slide, textPosition, options);
+  const width = options.width || 1080;
+  const height = options.height || 1080;
+  const svg = buildSlideSvg(slide, textPosition, { ...options, width, height });
   return sharp(imageBuffer)
-    .resize(1080, 1080, { fit: 'cover', position: 'centre' })
+    .resize(width, height, { fit: 'cover', position: 'centre' })
     .composite([{ input: Buffer.from(svg, 'utf8'), top: 0, left: 0 }])
     .jpeg({ quality: 90, mozjpeg: true })
     .toBuffer();
