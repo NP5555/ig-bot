@@ -1,6 +1,13 @@
 const STYLE_PREFIX = 'Epic historical illustration, detailed digital painting, cinematic lighting, rich colors';
 const STYLE_SUFFIX = 'highly detailed, sharp focus, professional concept art, 1:1 square composition';
 
+function getStyleSuffix(aspect = '1:1') {
+  if (aspect === '9:16') {
+    return 'highly detailed, sharp focus, professional concept art, 9:16 vertical portrait composition';
+  }
+  return 'highly detailed, sharp focus, professional concept art, 1:1 square composition';
+}
+
 const SLIDE_CONFIGS = [
   {
     role: 'hook',
@@ -121,7 +128,7 @@ function randomSeed() {
   return Math.floor(Math.random() * 10000);
 }
 
-function buildPrompt(topic, slideIndex) {
+function buildPrompt(topic, slideIndex, { aspect = '1:1' } = {}) {
   const slide = SLIDE_CONFIGS[slideIndex];
   if (!slide) {
     throw new Error(`Invalid slideIndex ${slideIndex}; expected 0..${SLIDE_CONFIGS.length - 1}`);
@@ -139,7 +146,7 @@ function buildPrompt(topic, slideIndex) {
     categoryStyle,
     slide.composition,
     variation,
-    STYLE_SUFFIX,
+    getStyleSuffix(aspect),
   ].join(', ');
 
   return {
@@ -148,6 +155,7 @@ function buildPrompt(topic, slideIndex) {
     textPosition: slide.textPosition,
     role: slide.role,
     seed,
+    aspect,
   };
 }
 

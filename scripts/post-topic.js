@@ -119,9 +119,10 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   if (!textOnly) {
     for (let i = 0; i < copy.slides.length; i++) {
       const slide = copy.slides[i];
-      const { prompt, steps, textPosition, role, seed } = buildPrompt(topic, slide.slideIndex);
+      const aspect = isReel ? '9:16' : '1:1';
+      const { prompt, steps, textPosition, role, seed } = buildPrompt(topic, slide.slideIndex, { aspect });
 
-      logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}, ${renderSize.width}x${renderSize.height}) prompt: ${prompt}`);
+      logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}, aspect=${aspect}, ${renderSize.width}x${renderSize.height}) prompt: ${prompt}`);
       const bgBuffer = await generateSlideWithFallback(prompt, config, { steps, seed });
       const rendered = await renderSlide(bgBuffer, slide, textPosition, config, renderSize);
       images.push(rendered);
