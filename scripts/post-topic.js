@@ -92,6 +92,10 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
     excludeIds,
   });
 
+  // Prevent the same topic from being selected again in this run, even if the
+  // publish later fails or IG rate-limits after publishing.
+  if (!excludeIds.includes(topic.id)) excludeIds.push(topic.id);
+
   logger.info(
     `[Post ${postNumber}] Selected topic #${topic.id}: "${topic.title}" (category=${topic.category}, dryRun=${isDryRun})`
   );
@@ -282,6 +286,13 @@ async function runTopicPost({
         flagForManualReview(today, topicId || null, postErr.message);
       }
       await sendTelegram(`ig-bot: topic post ${postNumber}/${totalWanted} failed: ${postErr.message}`, config).catch(() => {});
+
+      // Rate limits mean stop; continuing can publish duplicates.
+      if (postErr.rateLimited || /application request limit reached|\bcode 4\b/i.test(postErr.message || '')) {
+        logger.warn('Instagram rate limit detected; stopping this run to avoid duplicate publishes.');
+        break;
+      }
+
       // Continue to next post if we have more
       if (p < postsToMake - 1) {
         logger.info(`Continuing to next topic despite error...`);

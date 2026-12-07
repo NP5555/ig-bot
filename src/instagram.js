@@ -170,6 +170,51 @@ function isTransientIgError(err) {
   return /fetch failed/i.test(err.message || '');
 }
 
+function isRateLimitError(err) {
+  const msg = String(err?.message || '');
+  return /\bcode 4\b/i.test(msg)
+    || /application request limit reached/i.test(msg)
+    || /rate limit/i.test(msg)
+    || /\bHTTP 429\b/i.test(msg);
+}
+
+function captionFingerprint(caption) {
+  return String(caption || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120)
+    .toLowerCase();
+}
+
+async function findRecentPublishedMedia(caption, config, { withinMinutes = 15 } = {}) {
+  const { igUserId, igAccessToken } = config;
+  const apiBase = resolveApiBase(config);
+  const expected = captionFingerprint(caption);
+  if (!expected) return null;
+
+  const result = await igRequestWithRetry(`/${IG_API_VERSION}/${igUserId}/media`, {
+    method: 'GET',
+    apiBase,
+    params: {
+      fields: 'id,caption,timestamp,media_type',
+      limit: 10,
+      access_token: igAccessToken,
+    },
+  });
+
+  const items = Array.isArray(result.data) ? result.data : [];
+  const cutoff = Date.now() - withinMinutes * 60 * 1000;
+  for (const item of items) {
+    const ts = Date.parse(item.timestamp || '');
+    if (!Number.isNaN(ts) && ts < cutoff) continue;
+    const got = captionFingerprint(item.caption || '');
+    if (got && (got === expected || got.startsWith(expected) || expected.startsWith(got))) {
+      return { id: item.id, timestamp: item.timestamp, mediaType: item.media_type };
+    }
+  }
+  return null;
+}
+
 async function igRequestWithRetry(endpoint, options) {
   return retry(
     () => igRequest(endpoint, options),
@@ -230,14 +275,35 @@ async function publishCarousel(imageUrls, caption, config) {
   await waitForContainerReady(parent.id, igAccessToken, apiBase);
 
   logger.info(`Publishing Instagram carousel container ${parent.id}...`);
-  const published = await igRequest(`/${IG_API_VERSION}/${igUserId}/media_publish`, {
-    method: 'POST',
-    apiBase,
-    params: {
-      creation_id: parent.id,
-      access_token: igAccessToken,
-    },
-  });
+  let published;
+  try {
+    published = await igRequest(`/${IG_API_VERSION}/${igUserId}/media_publish`, {
+      method: 'POST',
+      apiBase,
+      params: {
+        creation_id: parent.id,
+        access_token: igAccessToken,
+      },
+    });
+  } catch (err) {
+    // IG sometimes publishes or rate-limits after publish; never blindly retry.
+    logger.warn(`Publish call failed for container ${parent.id}: ${err.message}`);
+    try {
+      const recovered = await findRecentPublishedMedia(caption, config, { withinMinutes: 20 });
+      if (recovered && recovered.id) {
+        logger.warn(`Recovered published media ${recovered.id} after publish error; treating as success.`);
+        updateState((s) => ({ ...s, lastMediaId: recovered.id }));
+        return recovered.id;
+      }
+    } catch (lookupErr) {
+      logger.warn(`Could not confirm publish status after error: ${lookupErr.message}`);
+    }
+    if (isRateLimitError(err)) {
+      err.rateLimited = true;
+    }
+    err.publishUncertain = true;
+    throw err;
+  }
 
   if (!published.id) {
     throw new Error('Instagram media_publish did not return a media ID');
