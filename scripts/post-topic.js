@@ -221,18 +221,24 @@ async function runTopicPost({
   force = process.argv.includes('--force'),
   topicId = getArgValue('--topic-id'),
   count = getArgValue('--count'),
-  format = (process.argv.includes('--reel') ? 'reel' : (getArgValue('--format') || 'carousel')),
+  format: formatArg,
 } = {}) {
   if (textOnly && !isDryRun) {
     throw new Error('--text-only can only be used with --dry-run');
-  }
-  if (!['carousel', 'reel'].includes(format)) {
-    throw new Error(`Invalid format "${format}". Use "carousel" or "reel".`);
   }
 
   const config = loadConfig(
     isDryRun ? { required: ['CF_ACCOUNT_ID', 'CF_API_TOKEN'] } : undefined
   );
+
+  const format = formatArg
+    || (process.argv.includes('--reel') ? 'reel' : null)
+    || getArgValue('--format')
+    || config.postFormat
+    || 'carousel';
+  if (!['carousel', 'reel'].includes(format)) {
+    throw new Error(`Invalid format "${format}". Use "carousel" or "reel".`);
+  }
 
   const state = readState();
   const today = logger.getKarachiDateString(new Date(), config.tz);

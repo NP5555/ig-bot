@@ -54,6 +54,7 @@ function loadConfig({ required = ALL_REQUIRED_VARS } = {}) {
       : 'Illustrated with AI.',
     trendsContactEmail: process.env.CONTACT_EMAIL || 'ig-bot@khwabgallery.pk',
     topicsPerDay: Math.max(1, Math.min(5, parseInt(process.env.TOPICS_PER_DAY, 10) || 2)),
+    postFormat: (process.env.POST_FORMAT || 'carousel').toLowerCase(),
     reelMusicPath: process.env.REEL_MUSIC_PATH || '',
     reelDurationSec: Math.max(15, Math.min(60, parseInt(process.env.REEL_DURATION_SEC, 10) || 30)),
     tz: process.env.TZ || 'Asia/Karachi',
