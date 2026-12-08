@@ -228,6 +228,8 @@ async function createReelVideo(imageBuffers, options = {}) {
       '-crf', '23',
       '-pix_fmt', 'yuv420p',
       '-r', String(fps),
+      '-threads', '2',
+      '-filter_complex_threads', '1',
       '-c:a', 'aac',
       '-b:a', '160k',
       '-movflags', '+faststart',
