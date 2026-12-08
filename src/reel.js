@@ -7,7 +7,7 @@ const logger = require('./logger');
 const DEFAULT_DURATION_SEC = 30;
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const FPS = 30;
+const DEFAULT_FPS = 30;
 
 function ensureFfmpeg() {
   const r = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
@@ -91,6 +91,7 @@ async function createReelVideo(imageBuffers, options = {}) {
   }
 
   const durationSec = Number(options.durationSec) || DEFAULT_DURATION_SEC;
+  const fps = Number(options.fps) || Number(options.config?.reelFps) || DEFAULT_FPS;
   const slideCount = imageBuffers.length;
   const captionBuffers = Array.isArray(options.captions) && options.captions.length === slideCount
     ? options.captions
@@ -99,7 +100,7 @@ async function createReelVideo(imageBuffers, options = {}) {
   // Choose per-slide duration so total after crossfades is ~durationSec.
   const xfade = 0.6;
   const slideDur = (durationSec + xfade * (slideCount - 1)) / slideCount; // seconds each
-  const frames = Math.ceil(slideDur * FPS);
+  const frames = Math.ceil(slideDur * fps);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-reel-'));
   const outputPath = options.outputPath || path.join(tmpDir, `reel-${Date.now()}.mp4`);
@@ -158,7 +159,7 @@ async function createReelVideo(imageBuffers, options = {}) {
       // Scale to cover 1080x1920 with headroom for zoompan, then ken burns
       filters.push(
         `[${i}:v]scale=1200:2134:force_original_aspect_ratio=increase,crop=1200:2134,` +
-        `${buildZoomPanFilter(i, frames, FPS)},setsar=1[v${i}]`
+        `${buildZoomPanFilter(i, frames, fps)},setsar=1[v${i}]`
       );
     }
 
@@ -226,14 +227,14 @@ async function createReelVideo(imageBuffers, options = {}) {
       '-preset', 'veryfast',
       '-crf', '23',
       '-pix_fmt', 'yuv420p',
-      '-r', String(FPS),
+      '-r', String(fps),
       '-c:a', 'aac',
       '-b:a', '160k',
       '-movflags', '+faststart',
       outputPath,
     );
 
-    logger.info(`Rendering Reel video (${slideCount} slides, ${durationSec}s, ${WIDTH}x${HEIGHT}, ${FPS}fps, captions=${captionPaths.length ? 'yes' : 'no'})...`);
+    logger.info(`Rendering Reel video (${slideCount} slides, ${durationSec}s, ${WIDTH}x${HEIGHT}, ${fps}fps, captions=${captionPaths.length ? 'yes' : 'no'})...`);
     const r = spawnSync('ffmpeg', args, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
     if (r.status !== 0) {
       const errTail = (r.stderr || r.stdout || '').slice(-1200);
