@@ -182,6 +182,23 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+function fitTextLines(text, maxChars, maxLines) {
+  const source = String(text || '').trim();
+  if (!source) return { lines: [], charsPerLine: maxChars };
+  let chars = maxChars;
+  let lines = wrapLines(source, chars);
+  while (lines.length > maxLines && chars < 60) {
+    chars += 4;
+    lines = wrapLines(source, chars);
+  }
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    const last = lines[maxLines - 1];
+    lines[maxLines - 1] = last.length > 3 ? `${last.replace(/[.,;:!?-]+\s*$/, '').slice(0, Math.max(3, last.length - 1)).trim()}…` : last;
+  }
+  return { lines, charsPerLine: chars };
+}
+
 function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
   const width = options.width || 1080;
   const height = options.height || 1080;
@@ -287,6 +304,109 @@ function buildSlideSvg(slide, textPosition = 'bottom', options = {}) {
 </svg>`;
 }
 
+function buildReelCaptionSvg(slide, options = {}) {
+  const width = options.width || 1080;
+  const height = options.height || 1920;
+  const isHook = slide.slideIndex === 0;
+  const cx = Math.round(width / 2);
+
+  // Safe zones: keep top 250px and bottom 400px clear of captions/branding.
+  const safeTop = 250;
+  const safeBottom = height - 400; // 1520 for 1920
+  const captionBandTop = Math.round(height * 0.45); // 864
+  const captionBandBottom = Math.round(height * 0.65); // 1248
+  const bandCenterY = Math.round((captionBandTop + captionBandBottom) / 2);
+
+  // Cap heading+body total to 4 lines (body usually <=3).
+  const maxTotalLines = 4;
+  let headingMax = slide.heading ? 1 : 0;
+  let bodyMax = Math.max(1, maxTotalLines - headingMax);
+  if (isHook && slide.heading && slide.body) { headingMax = 1; bodyMax = 3; }
+
+  const heading = fitTextLines(slide.heading || '', 26, headingMax);
+  const body = fitTextLines(slide.body || '', isHook ? 22 : 30, bodyMax);
+
+  // Auto-shrink font if text is dense.
+  const totalChars = (heading.lines.join(' ') + ' ' + body.lines.join(' ')).trim().length;
+  let bodyFont = isHook ? 58 : 46;
+  let headingFont = 42;
+  let bodyLineHeight = isHook ? 68 : 58;
+  let headingLineHeight = 52;
+  if (totalChars > 120) { bodyFont -= 4; bodyLineHeight -= 4; }
+  if (totalChars > 170) { bodyFont -= 4; bodyLineHeight -= 4; headingFont -= 2; headingLineHeight -= 4; }
+  if (body.lines.length >= 3 && !isHook) { bodyFont = Math.min(bodyFont, 42); bodyLineHeight = Math.min(bodyLineHeight, 54); }
+
+  const labelHeight = slide.label ? 28 : 0;
+  const headingHeight = heading.lines.length * headingLineHeight;
+  const gap = heading.lines.length && body.lines.length ? 18 : 0;
+  const bodyHeight = body.lines.length * bodyLineHeight;
+  const blockHeight = labelHeight + (labelHeight ? 12 : 0) + headingHeight + gap + bodyHeight;
+
+  // Center the block in the caption band, but clamp inside safe area.
+  let startY = Math.round(bandCenterY - blockHeight / 2);
+  const minStartY = safeTop + 20;
+  const maxStartY = safeBottom - blockHeight - 20;
+  startY = Math.max(minStartY, Math.min(maxStartY, startY));
+
+  // Backing box around caption for readability.
+  const boxPadX = 54;
+  const boxPadY = 28;
+  const boxX = 70;
+  const boxW = width - 140;
+  const boxY = Math.max(safeTop + 8, startY - boxPadY);
+  const boxH = Math.min(safeBottom - boxY - 8, blockHeight + boxPadY * 2);
+  const boxR = 22;
+
+  const elements = [];
+  elements.push(`<rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="${boxR}" ry="${boxR}" fill="#000000" fill-opacity="0.42"/>`);
+
+  let cursorY = startY;
+  if (slide.label) {
+    elements.push(
+      `<text x="${cx}" y="${cursorY + 20}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="20" font-weight="700" letter-spacing="4" fill="#F4C95D">${escapeXml(String(slide.label).toUpperCase())}</text>`
+    );
+    cursorY += labelHeight + 12;
+  }
+
+  heading.lines.forEach((line, idx) => {
+    const y = cursorY + headingFont + idx * headingLineHeight;
+    elements.push(
+      `<text x="${cx}" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${headingFont}" font-weight="700" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
+    );
+  });
+  cursorY += headingHeight + gap;
+
+  body.lines.forEach((line, idx) => {
+    const y = cursorY + bodyFont + idx * bodyLineHeight;
+    elements.push(
+      `<text x="${cx}" y="${y}" text-anchor="middle" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="${bodyFont}" font-weight="${isHook ? 800 : 600}" fill="#FFFFFF" filter="url(#shadow)">${escapeXml(line)}</text>`
+    );
+  });
+
+  // Branding outside platform UI zones (top 250 / bottom 400).
+  const pageName = options.pageName ? escapeXml(options.pageName) : '';
+  if (pageName) {
+    elements.push(
+      `<text x="64" y="${height - 430}" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="24" fill="#FFFFFF" fill-opacity="0.55">${pageName}</text>`
+    );
+  }
+
+  if (options.seriesName && (slide.slideIndex === 0 || slide.slideIndex === 4)) {
+    elements.push(
+      `<text x="64" y="290" font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="700" letter-spacing="3" fill="#F4C95D" fill-opacity="0.78">${escapeXml(options.seriesName.toUpperCase())}</text>`
+    );
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#000000" flood-opacity="0.85"/>
+    </filter>
+  </defs>
+  ${elements.join('\n  ')}
+</svg>`;
+}
+
 async function renderHistorySlide(imageBuffer, slide, textPosition, options = {}) {
   const width = options.width || 1080;
   const height = options.height || 1080;
@@ -295,6 +415,32 @@ async function renderHistorySlide(imageBuffer, slide, textPosition, options = {}
     .resize(width, height, { fit: 'cover', position: 'centre' })
     .composite([{ input: Buffer.from(svg, 'utf8'), top: 0, left: 0 }])
     .jpeg({ quality: 90, mozjpeg: true })
+    .toBuffer();
+}
+
+async function renderHistoryBackground(imageBuffer, options = {}) {
+  const width = options.width || 1080;
+  const height = options.height || 1920;
+  return sharp(imageBuffer)
+    .resize(width, height, { fit: 'cover', position: 'centre' })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toBuffer();
+}
+
+async function renderReelCaptionOverlay(slide, options = {}) {
+  const width = options.width || 1080;
+  const height = options.height || 1920;
+  const svg = buildReelCaptionSvg(slide, { ...options, width, height });
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite([{ input: Buffer.from(svg, 'utf8'), top: 0, left: 0 }])
+    .png()
     .toBuffer();
 }
 
@@ -330,6 +476,10 @@ module.exports = {
   markTopicPosted,
   splitSummaryIntoFacts,
   buildTopicSlides,
+  buildSlideSvg,
+  buildReelCaptionSvg,
   renderHistorySlide,
+  renderHistoryBackground,
+  renderReelCaptionOverlay,
   buildTopicCaption,
 };

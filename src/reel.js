@@ -7,7 +7,7 @@ const logger = require('./logger');
 const DEFAULT_DURATION_SEC = 30;
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const FPS = 24;
+const FPS = 30;
 
 function ensureFfmpeg() {
   const r = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
@@ -81,6 +81,7 @@ function makeAmbientMusic(outputPath, durationSec) {
  * Create a 9:16 slideshow Reel (mp4) from image buffers.
  * @param {Buffer[]} imageBuffers - 5 slide images (square or any aspect; will be covered to 1080x1920)
  * @param {object} options
+ * @param {Buffer[]} [options.captions] - optional transparent PNG overlays (same count as slides), applied after motion
  * @returns {Promise<string>} outputPath
  */
 async function createReelVideo(imageBuffers, options = {}) {
@@ -91,6 +92,10 @@ async function createReelVideo(imageBuffers, options = {}) {
 
   const durationSec = Number(options.durationSec) || DEFAULT_DURATION_SEC;
   const slideCount = imageBuffers.length;
+  const captionBuffers = Array.isArray(options.captions) && options.captions.length === slideCount
+    ? options.captions
+    : null;
+
   // Choose per-slide duration so total after crossfades is ~durationSec.
   const xfade = 0.6;
   const slideDur = (durationSec + xfade * (slideCount - 1)) / slideCount; // seconds each
@@ -101,12 +106,20 @@ async function createReelVideo(imageBuffers, options = {}) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
   const slidePaths = [];
+  const captionPaths = [];
   try {
     // Write slides to temp files
     for (let i = 0; i < imageBuffers.length; i++) {
       const p = path.join(tmpDir, `slide-${i + 1}.jpg`);
       fs.writeFileSync(p, imageBuffers[i]);
       slidePaths.push(p);
+    }
+    if (captionBuffers) {
+      for (let i = 0; i < captionBuffers.length; i++) {
+        const p = path.join(tmpDir, `caption-${i + 1}.png`);
+        fs.writeFileSync(p, captionBuffers[i]);
+        captionPaths.push(p);
+      }
     }
 
     // Resolve music
@@ -115,11 +128,17 @@ async function createReelVideo(imageBuffers, options = {}) {
     for (const p of slidePaths) {
       args.push('-loop', '1', '-t', String(slideDur.toFixed(3)), '-i', p);
     }
+    // Caption overlay inputs (transparent PNGs), looped for full duration; timed via enable.
+    for (const p of captionPaths) {
+      args.push('-loop', '1', '-t', String(durationSec.toFixed(3)), '-i', p);
+    }
+
     // music input (looped file) or generated ambient lavfi source
+    const audioInputIndex = slideCount + captionPaths.length;
     let audioInputLabel;
     if (musicPath) {
       args.push('-stream_loop', '-1', '-t', String(durationSec.toFixed(3)), '-i', musicPath);
-      audioInputLabel = `${slideCount}:a`;
+      audioInputLabel = `${audioInputIndex}:a`;
     } else {
       // Ambient pad: two detuned sine tones + lowpass + echo + fades (royalty-free/generated)
       args.push(
@@ -147,20 +166,49 @@ async function createReelVideo(imageBuffers, options = {}) {
     let last = 'v0';
     let cumulative = slideDur;
     for (let i = 1; i < slideCount; i++) {
-      const out = i === slideCount - 1 ? 'vout' : `x${i}`;
+      const out = i === slideCount - 1 ? 'vbase' : `x${i}`;
       const offset = Math.max(0, cumulative - xfade);
       filters.push(`[${last}][v${i}]xfade=transition=fade:duration=${xfade}:offset=${offset.toFixed(3)}[${out}]`);
       cumulative = offset + slideDur;
       last = out;
     }
 
+    // Timed caption overlays (applied after motion so text stays fixed).
+    if (captionPaths.length) {
+      let videoLabel = 'vbase';
+      let start = 0;
+      for (let i = 0; i < captionPaths.length; i++) {
+        const end = (i === captionPaths.length - 1) ? durationSec : (start + slideDur);
+        const fadeInStart = Math.min(start + 0.15, end - 0.4);
+        const fadeOutStart = Math.max(start + 0.5, end - 0.35);
+        const capIn = slideCount + i;
+        const capLabel = `cap${i}`;
+        const out = i === captionPaths.length - 1 ? 'vout' : `vo${i}`;
+        filters.push(
+          `[${capIn}:v]format=rgba,fade=t=in:st=${fadeInStart.toFixed(3)}:d=0.2:alpha=1,fade=t=out:st=${fadeOutStart.toFixed(3)}:d=0.25:alpha=1[${capLabel}]`
+        );
+        filters.push(
+          `[${videoLabel}][${capLabel}]overlay=0:0:enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'[${out}]`
+        );
+        videoLabel = out;
+        start = Math.max(0, start + slideDur - xfade);
+      }
+      last = videoLabel;
+    } else {
+      // No captions: rename vbase to vout for consistent mapping.
+      if (last === 'vbase') {
+        filters.push(`[vbase]copy[vout]`);
+        last = 'vout';
+      }
+    }
+
     // Audio: fade out at end
     if (audioInputLabel) {
       filters.push(`[${audioInputLabel}]atrim=0:${durationSec.toFixed(3)},afade=t=in:st=0:d=0.5,afade=t=out:st=${Math.max(0, durationSec - 1.2).toFixed(2)}:d=1.2,asetpts=N/SR/TB[aout]`);
     } else {
-      const a0 = slideCount;
-      const a1 = slideCount + 1;
-      const a2 = slideCount + 2;
+      const a0 = audioInputIndex;
+      const a1 = audioInputIndex + 1;
+      const a2 = audioInputIndex + 2;
       filters.push(
         `[${a0}:a]volume=0.10,lowpass=f=900[a0f]`,
         `[${a1}:a]volume=0.07,lowpass=f=1200[a1f]`,
@@ -185,7 +233,7 @@ async function createReelVideo(imageBuffers, options = {}) {
       outputPath,
     );
 
-    logger.info(`Rendering Reel video (${slideCount} slides, ${durationSec}s, ${WIDTH}x${HEIGHT})...`);
+    logger.info(`Rendering Reel video (${slideCount} slides, ${durationSec}s, ${WIDTH}x${HEIGHT}, ${FPS}fps, captions=${captionPaths.length ? 'yes' : 'no'})...`);
     const r = spawnSync('ffmpeg', args, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
     if (r.status !== 0) {
       const errTail = (r.stderr || r.stdout || '').slice(-1200);
