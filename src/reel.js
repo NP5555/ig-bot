@@ -219,6 +219,8 @@ async function createReelVideo(imageBuffers, options = {}) {
     }
 
     args.push(
+      '-hide_banner',
+      '-nostats',
       '-filter_complex', filters.join(';'),
       '-map', `[${last}]`,
       '-map', '[aout]',
