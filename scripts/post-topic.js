@@ -113,6 +113,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   const caption = captionResult.caption;
 
   const images = [];
+  const captionOverlays = [];
   const isReel = format === 'reel';
   const renderSize = isReel ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
 
@@ -124,8 +125,16 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
 
       logger.info(`Slide ${i + 1}/${copy.slides.length} (role=${role}, steps=${steps}, seed=${seed}, aspect=${aspect}, ${renderSize.width}x${renderSize.height}) prompt: ${prompt}`);
       const bgBuffer = await generateSlideWithFallback(prompt, config, { steps, seed });
-      const rendered = await renderSlide(bgBuffer, slide, textPosition, config, renderSize);
-      images.push(rendered);
+
+      if (isReel) {
+        const background = await renderReelBackground(bgBuffer, renderSize);
+        images.push(background);
+        const overlay = await renderReelCaptionOverlay(slide, config, renderSize);
+        captionOverlays.push(overlay);
+      } else {
+        const rendered = await renderSlide(bgBuffer, slide, textPosition, config, renderSize);
+        images.push(rendered);
+      }
     }
   }
 
@@ -136,7 +145,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
     if (!textOnly) {
       if (isReel) {
         const outPath = path.join(OUTPUT_DIR, `${today}-topic-${topic.id}-reel.mp4`);
-        const result = await createReelVideo(images, { outputPath: outPath, durationSec: config.reelDurationSec || 30, config });
+        const result = await createReelVideo(images, { outputPath: outPath, durationSec: config.reelDurationSec || 30, config, captions: captionOverlays });
         reelPath = result.outputPath;
         savedCount = images.length;
         // keep tmp dir only if outside output; cleanup temp files
@@ -174,7 +183,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
 
   let mediaId;
   if (isReel) {
-    const result = await createReelVideo(images, { durationSec: config.reelDurationSec || 30, config });
+    const result = await createReelVideo(images, { durationSec: config.reelDurationSec || 30, config, captions: captionOverlays });
     try {
       logger.info(`Uploading Reel video to Cloudinary...`);
       const videoUrl = await uploadVideo(result.outputPath, config, {
@@ -361,6 +370,24 @@ async function renderSlide(imageBuffer, slide, textPosition, config, size = {}) 
     totalSlides: 5,
     width: size.width || 1080,
     height: size.height || 1080,
+  });
+}
+
+async function renderReelBackground(imageBuffer, size = {}) {
+  const { renderHistoryBackground } = require('../src/topics');
+  return renderHistoryBackground(imageBuffer, {
+    width: size.width || 1080,
+    height: size.height || 1920,
+  });
+}
+
+async function renderReelCaptionOverlay(slide, config, size = {}) {
+  const { renderReelCaptionOverlay: renderOverlay } = require('../src/topics');
+  return renderOverlay(slide, {
+    seriesName: config.seriesName,
+    pageName: config.pageName,
+    width: size.width || 1080,
+    height: size.height || 1920,
   });
 }
 

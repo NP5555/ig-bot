@@ -139,12 +139,16 @@ function buildPrompt(topic, slideIndex, { aspect = '1:1' } = {}) {
   const seed = randomSeed();
   const variation = VARIATION_PHRASES[seed % VARIATION_PHRASES.length];
 
+  const safeZone = aspect === '9:16'
+    ? 'keep the main subject in the upper third or lower third, keep the vertical middle band clear of faces hands and key objects, generous margins on all sides'
+    : slide.composition;
+
   const prompt = [
     STYLE_PREFIX,
     slide.shot,
     topicScene,
     categoryStyle,
-    slide.composition,
+    safeZone,
     variation,
     getStyleSuffix(aspect),
   ].join(', ');
