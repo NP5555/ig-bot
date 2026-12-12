@@ -131,6 +131,27 @@ function splitSummaryIntoFacts(summary) {
 }
 
 /**
+ * Pull up to `max` clean, self-contained factual sentences from a Wikipedia
+ * extract so future topics carry more usable information than a one-line summary.
+ */
+function extractKeyFacts(extract, max = 5) {
+  const clean = String(extract || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  const facts = [];
+  for (const raw of sentences) {
+    const sentence = raw.trim().replace(/\s+/g, ' ');
+    if (sentence.length < 40 || sentence.length > 320) continue;
+    if (/[()[\]{}]/.test(sentence)) continue;
+    if (/^(may refer to|see also|for other uses)/i.test(sentence)) continue;
+    if (/\b(is|was) an? (politician|actor|actress|singer|footballer|cricketer|president|prime minister)\b/i.test(sentence)) continue;
+    facts.push(sentence);
+    if (facts.length >= max) break;
+  }
+  return facts;
+}
+
+/**
  * Build up to 5 slide text objects:
  * Slide 1: Hook (question + title)
  * Slides 2..N: Verified facts strictly from summary
@@ -139,7 +160,9 @@ function splitSummaryIntoFacts(summary) {
 function buildTopicSlides(topic, enriched = null) {
   const facts = enriched && Array.isArray(enriched.facts) && enriched.facts.length >= 3
     ? enriched.facts.slice(0, 3)
-    : splitSummaryIntoFacts(topic.summary);
+    : (Array.isArray(topic.keyFacts) && topic.keyFacts.length >= 3
+      ? topic.keyFacts.slice(0, 3)
+      : splitSummaryIntoFacts(topic.summary));
 
   const hookQuestion = enriched && enriched.hookQuestion
     ? enriched.hookQuestion
@@ -475,6 +498,7 @@ module.exports = {
   pickNextTopic,
   markTopicPosted,
   splitSummaryIntoFacts,
+  extractKeyFacts,
   buildTopicSlides,
   buildSlideSvg,
   buildReelCaptionSvg,

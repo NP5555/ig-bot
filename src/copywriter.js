@@ -136,6 +136,7 @@ function buildPromptText(topic, sourceText, formula, attempt, previousError) {
   const rules = SLIDE_SPECS.map((spec, i) => (
     `${i + 1}. ${spec.purpose.toLowerCase()} (${spec.min}-${spec.max} words)${i === 0 ? ' — MUST follow this hook formula: ' + formula.template : ''}`
   ));
+  const keyFacts = Array.isArray(topic.keyFacts) ? topic.keyFacts.filter(Boolean) : [];
 
   return [
     'You write short, accurate copy for a 5-slide Instagram history carousel.',
@@ -148,6 +149,9 @@ function buildPromptText(topic, sourceText, formula, attempt, previousError) {
     `Topic title: ${topic.title}`,
     `Category: ${topic.category}`,
     `Source text (ONLY source of facts):\n${sourceText}`,
+    keyFacts.length
+      ? `\nKey facts from the same source (use these to add detail):\n${keyFacts.map((f) => `- ${f}`).join('\n')}`
+      : '',
     '',
     `Hook formula for slide 1 (fill placeholders using the source): ${formula.template}`,
     '',

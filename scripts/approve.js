@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
-const { loadTopicsFile, saveTopicsFile } = require('../src/topics');
+const { loadTopicsFile, saveTopicsFile, extractKeyFacts } = require('../src/topics');
 const { sanitizeTopicScene } = require('../src/imagePrompts');
 const { SUGGESTIONS_PATH } = require('../src/trends');
 const { sendTelegram } = require('../src/notify');
@@ -46,11 +46,21 @@ function approve(id) {
   const nextId = data.topics.reduce((max, t) => Math.max(max, Number(t.id) || 0), 0) + 1;
   const today = logger.getKarachiDateString(new Date());
 
+  const extract = String(suggestion.extract || '').replace(/\s+/g, ' ').trim();
+  const keyFacts = extractKeyFacts(extract, 5);
+  const summarySentences = (extract.match(/[^.!?]+[.!?]+/g) || [extract])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let summary = summarySentences.slice(0, 2).join(' ').trim();
+  if (!summary) summary = extract.slice(0, 320);
+
   data.topics.push({
     id: nextId,
     title: suggestion.title,
     category: suggestion.category || 'World History',
-    summary: suggestion.extract,
+    summary,
+    extract,
+    keyFacts,
     image_prompt: buildImagePrompt(suggestion.title),
     approved: true,
     posted: false,
