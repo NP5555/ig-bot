@@ -111,6 +111,12 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
     hashtagSetIndex: Number(state.hashtagSetIndex) || 0,
   });
   const caption = captionResult.caption;
+  if (captionResult.lint) {
+    const problems = captionResult.lint.checks.filter((c) => c.status !== 'PASS');
+    if (problems.length) {
+      logger.warn(`Caption lint: ${problems.map((c) => `${c.check} ${c.status} (${c.detail})`).join('; ')}`);
+    }
+  }
 
   const images = [];
   const captionOverlays = [];

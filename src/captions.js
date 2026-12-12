@@ -1,4 +1,8 @@
 const { countWords } = require('./copywriter');
+const { humanize, lintCaption } = require('./textPolish');
+
+// Instagram caps hashtags at 5 per post/reel (since Dec 2025).
+const MAX_HASHTAGS = 5;
 
 // A4: 2 broad, 3 topic-specific, 2 region-specific hashtags, rotated per post.
 const BROAD_TAGS = ['#History', '#DidYouKnow', '#HistoryFacts', '#LearnHistory'];
@@ -89,10 +93,9 @@ function buildCaption(topic, copy, config = {}, { hashtagSetIndex = 0 } = {}) {
 
   const hashtags = [...new Set([
     BROAD_TAGS[hashtagSetIndex % BROAD_TAGS.length],
-    BROAD_TAGS[(hashtagSetIndex + 1) % BROAD_TAGS.length],
-    ...topicTags(topic, hashtagSetIndex),
+    ...topicTags(topic, hashtagSetIndex).slice(0, 2),
     ...regionTags(topic.category, hashtagSetIndex),
-  ])].slice(0, 8);
+  ])].slice(0, MAX_HASHTAGS);
 
   const aiNote = config.captionAiNote !== undefined
     ? config.captionAiNote
@@ -104,17 +107,21 @@ function buildCaption(topic, copy, config = {}, { hashtagSetIndex = 0 } = {}) {
   if (aiNote) parts.push(aiNote);
 
   const sized = enforceLength(parts.join('\n'), hashtags, detail);
+  const caption = humanize(sized.caption);
+  const lint = lintCaption(caption);
   return {
-    caption: sized.caption,
+    caption,
     hashtags: sized.hashtags,
     nextHashtagSetIndex: hashtagSetIndex + 1,
-    length: sized.caption.length,
+    length: caption.length,
     leadWords: countWords(lead),
+    lint,
   };
 }
 
 module.exports = {
   BROAD_TAGS,
   REGION_TAGS,
+  MAX_HASHTAGS,
   buildCaption,
 };
