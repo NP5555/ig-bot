@@ -81,7 +81,7 @@ function flagForManualReview(today, topicId, reason) {
  * Post a single topic as a carousel (default) or Reel.
  * Returns { topicId, mediaId } on success, or null if skipped.
  */
-async function postOneTopic({ config, today, recentCategories, isDryRun, textOnly = false, allowUnapproved, force, topicId, postNumber = 1, state, excludeIds = [], format = 'carousel' }) {
+async function postOneTopic({ config, today, recentCategories, isDryRun, textOnly = false, allowUnapproved, force, topicId, postNumber = 1, state, excludeIds = [], format = 'carousel', videoPath = null }) {
   const { topic } = pickNextTopic({
     topicId,
     requireApproved: !allowUnapproved,
@@ -114,10 +114,11 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
 
   const images = [];
   const captionOverlays = [];
-  const isReel = format === 'reel';
+  const isVideo = Boolean(videoPath);
+  const isReel = format === 'reel' || isVideo;
   const renderSize = isReel ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
 
-  if (!textOnly) {
+  if (!textOnly && !isVideo) {
     for (let i = 0; i < copy.slides.length; i++) {
       const slide = copy.slides[i];
       const aspect = isReel ? '9:16' : '1:1';
@@ -141,8 +142,8 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   if (isDryRun) {
     fs.mkdirSync(OUTPUT_DIR, { recursive: true });
     let savedCount = 0;
-    let reelPath = null;
-    if (!textOnly) {
+    let reelPath = isVideo ? videoPath : null;
+    if (!textOnly && !isVideo) {
       if (isReel) {
         const outPath = path.join(OUTPUT_DIR, `${today}-topic-${topic.id}-reel.mp4`);
         const result = await createReelVideo(images, { outputPath: outPath, durationSec: config.reelDurationSec || 30, config, captions: captionOverlays });
@@ -162,7 +163,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
 
     logger.info(
       `[Post ${postNumber}] ${textOnly ? 'Text-only preview' : 'Dry run'} complete for topic #${topic.id} (${format}). ` +
-      (textOnly ? 'No images generated.' : isReel ? `Rendered ${savedCount} slides into Reel: ${reelPath}` : `Saved ${savedCount} slides:`)
+      (textOnly ? 'No images generated.' : isVideo ? `Would publish prepared video as Reel: ${reelPath}` : isReel ? `Rendered ${savedCount} slides into Reel: ${reelPath}` : `Saved ${savedCount} slides:`)
     );
     copy.slides.forEach((slide, idx) => {
       logger.info(
@@ -182,7 +183,13 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
   }
 
   let mediaId;
-  if (isReel) {
+  if (isVideo) {
+    logger.info(`Uploading prepared Reel video (${videoPath}) to Cloudinary...`);
+    const videoUrl = await uploadVideo(videoPath, config, {
+      publicId: `${today}-topic-${topic.id}-reel-hf`,
+    });
+    mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: true });
+  } else if (isReel) {
     const result = await createReelVideo(images, { durationSec: config.reelDurationSec || 30, config, captions: captionOverlays });
     try {
       logger.info(`Uploading Reel video to Cloudinary...`);
@@ -230,6 +237,7 @@ async function runTopicPost({
   force = process.argv.includes('--force'),
   topicId = getArgValue('--topic-id'),
   count = getArgValue('--count'),
+  videoPath = getArgValue('--video'),
   format: formatArg,
 } = {}) {
   if (textOnly && !isDryRun) {
@@ -303,6 +311,7 @@ async function runTopicPost({
         state: { ...state, lastHookFormula, hashtagSetIndex },
         excludeIds: usedTopicIds,
         format,
+        videoPath: p === 0 ? videoPath : null,
       });
 
       if (result) {
