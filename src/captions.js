@@ -102,8 +102,10 @@ function buildCaption(topic, copy, config = {}, { hashtagSetIndex = 0 } = {}) {
     : (process.env.CAPTION_AI_NOTE !== undefined ? process.env.CAPTION_AI_NOTE : 'Illustrated with AI.');
   const sourceLine = topic.sourceUrl ? 'Source: Wikipedia' : null;
 
+  const musicCredit = config.reelMusicCredit || '';
   const parts = [lead, '', detail, '', question, reminder, '', hashtags.join(' ')];
   if (sourceLine) parts.push(sourceLine);
+  if (musicCredit) parts.push(musicCredit);
   if (aiNote) parts.push(aiNote);
 
   const sized = enforceLength(parts.join('\n'), hashtags, detail);

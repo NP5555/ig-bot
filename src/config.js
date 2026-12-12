@@ -56,6 +56,7 @@ function loadConfig({ required = ALL_REQUIRED_VARS } = {}) {
     topicsPerDay: Math.max(1, Math.min(5, parseInt(process.env.TOPICS_PER_DAY, 10) || 2)),
     postFormat: (process.env.POST_FORMAT || 'carousel').toLowerCase(),
     reelMusicPath: process.env.REEL_MUSIC_PATH || '',
+    reelMusicCredit: process.env.REEL_MUSIC_CREDIT || '',
     reelDurationSec: Math.max(15, Math.min(60, parseInt(process.env.REEL_DURATION_SEC, 10) || 30)),
     reelFps: Math.max(24, Math.min(30, parseInt(process.env.REEL_FPS, 10) || 30)),
     tz: process.env.TZ || 'Asia/Karachi',

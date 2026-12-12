@@ -1,5 +1,8 @@
 const fs = require('fs');
 const path = require('path');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
 // Find a royalty-free music bed for reels.
 // Jamendo (creative-commons music) is used when JAMENDO_CLIENT_ID is set;
@@ -45,6 +48,13 @@ async function download(url, outPath) {
   return buf.length;
 }
 
+function licenseRank(track) {
+  const license = String(track.license_ccurl || '').toLowerCase();
+  if (/by-sa|\/by\//.test(license) && !/nc|nd/.test(license)) return 0; // reuse-friendly
+  if (/nc|nd/.test(license)) return 2; // non-commercial / no-derivatives
+  return 1;
+}
+
 async function main() {
   const clientId = process.env.JAMENDO_CLIENT_ID || '';
   const mood = getArgValue('--mood') || process.argv[2] || 'cinematic ambient';
@@ -65,7 +75,7 @@ async function main() {
   console.log(`Searching Jamendo (${mood})...`);
   const tracks = await jamendo('tracks', {
     search: mood,
-    limit,
+    limit: Math.min(50, Math.max(limit * 3, 10)),
     include: 'musicinfo',
     audioformat: 'mp32',
     vocalinstrumental: 'instrumental',
@@ -77,18 +87,34 @@ async function main() {
     return;
   }
 
-  tracks.forEach((t, i) => {
-    console.log(`${i + 1}. ${t.name} — ${t.artist_name} (${t.license_ccurl || 'license: see page'}) ${Math.round((t.duration || 0))}s`);
+  // Prefer reusable licenses (CC BY / BY-SA) over NC/ND, then popularity.
+  const ranked = tracks
+    .filter((t) => t.audio || t.audiodownload)
+    .sort((a, b) => licenseRank(a) - licenseRank(b));
+
+  (ranked.length ? ranked : tracks).slice(0, limit).forEach((t, i) => {
+    console.log(`${i + 1}. ${t.name} - ${t.artist_name} (${t.license_ccurl || 'license: see page'}) ${Math.round(t.duration || 0)}s`);
   });
 
-  const chosen = tracks[0];
-  const audioUrl = chosen.audio || chosen.audiodownload;
-  if (!audioUrl) throw new Error('Jamendo track has no audio URL');
-
   fs.mkdirSync(outDir, { recursive: true });
-  const safeName = String(chosen.name || 'track').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 60);
-  const outPath = path.join(outDir, `${safeName}-${chosen.id}.mp3`);
-  const bytes = await download(audioUrl, outPath);
+  let chosen = null;
+  let outPath = null;
+  let bytes = 0;
+  for (const track of ranked) {
+    const audioUrl = track.audio || track.audiodownload;
+    if (!audioUrl) continue;
+    const safeName = String(track.name || 'track').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 60);
+    const candidate = path.join(outDir, `${safeName}-${track.id}.mp3`);
+    try {
+      bytes = await download(audioUrl, candidate);
+      chosen = track;
+      outPath = candidate;
+      break;
+    } catch (err) {
+      console.log(`  ${track.name}: ${err.message}; trying next`);
+    }
+  }
+  if (!chosen) throw new Error('Could not download any Jamendo track');
 
   const meta = {
     source: 'Jamendo',
