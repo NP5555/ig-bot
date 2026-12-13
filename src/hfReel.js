@@ -7,11 +7,20 @@ const path = require('path');
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
-const PALETTES = {
-  'Pakistan & Subcontinent': { glow: '227, 168, 59', accent: '#e3a83b', soft: '#b78b5e' },
-  'World History': { glow: '227, 168, 59', accent: '#e3a83b', soft: '#7fa6a0' },
-  'Science & Discovery': { glow: '127, 166, 160', accent: '#e3a83b', soft: '#7fa6a0' },
-};
+const PALETTE_SETS = [
+  { glow: '227, 168, 59', accent: '#e3a83b', soft: '#7fa6a0' },
+  { glow: '201, 124, 74', accent: '#d98c4a', soft: '#8fb3a8' },
+  { glow: '127, 166, 160', accent: '#e0b04b', soft: '#6f9a94' },
+  { glow: '190, 150, 95', accent: '#e8c06a', soft: '#a58f6b' },
+  { glow: '120, 150, 170', accent: '#d9b45a', soft: '#7d9ea8' },
+  { glow: '165, 120, 140', accent: '#e0a35f', soft: '#a08a95' },
+];
+
+function paletteFor(topic) {
+  return PALETTE_SETS[(Number(topic.id) || 0) % PALETTE_SETS.length];
+}
+
+const PALETTES = PALETTE_SETS;
 
 function escapeHtml(str) {
   return String(str || '')
@@ -167,6 +176,14 @@ function actCss(id, palette) {
       background: radial-gradient(ellipse 64% 42% at 50% 36%, rgba(${palette.glow}, 0.15), rgba(10, 20, 22, 0) 70%),
                   linear-gradient(180deg, rgba(10, 20, 22, 0) 55%, #0a1416 88%);
     }
+    .${id}-bg {
+      position: absolute; left: -6%; top: -6%; width: 112%; height: 112%;
+      object-fit: cover; transform-origin: 50% 50%;
+    }
+    .${id}-scrim {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(10,20,22,0.72) 0%, rgba(10,20,22,0.18) 32%, rgba(10,20,22,0.10) 46%, rgba(10,20,22,0.55) 62%, rgba(10,20,22,0.92) 100%);
+    }
     .${id}-label {
       position: absolute; left: 120px; top: 300px;
       font: 700 24px Inter, sans-serif; letter-spacing: 0.38em;
@@ -216,7 +233,7 @@ function actCss(id, palette) {
   `;
 }
 
-function buildAct({ index, topic, slide, palette, isLast }) {
+function buildAct({ index, topic, slide, palette, isLast, background, voice, brand }) {
   const id = `a${index + 1}`;
   const motifName = MOTIF_ORDER[index % MOTIF_ORDER.length];
   const motif = MOTIFS[motifName](id);
@@ -226,11 +243,13 @@ function buildAct({ index, topic, slide, palette, isLast }) {
   <style>${actCss(id, palette)}</style>
   <div id="root" data-composition-id="${id}" data-width="${WIDTH}" data-height="${HEIGHT}">
 ${LATTICE(id)}
+    ${background ? `<img class="${id}-bg" id="${id}-bg" src="${background}" alt="" data-layout-ignore />` : ''}
     <div class="${id}-glow"></div>
-    <div class="${id}-label">Untold History</div>
+    ${background ? `<div class="${id}-scrim"></div>` : ''}
+    <div class="${id}-label">Khwab Gallery</div>
 ${motif.html}
     <div class="${id}-end">
-      <div class="${id}-series" id="${id}-series">Untold History</div>
+      <div class="${id}-series" id="${id}-series">Khwab Gallery</div>
       <div class="${id}-cta" id="${id}-cta"><span class="w">Follow</span> <span class="w">for</span> <span class="w">tomorrow's</span> <span class="w">story.</span></div>
     </div>
     <div class="${id}-handle" id="${id}-handle">@khwabgallery.pk</div>
@@ -241,6 +260,7 @@ ${motif.html}
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.fromTo(".${id}-lattice", { x: 0, y: 0 }, { x: -30, y: -24, duration: 6, ease: "none" }, 0);
+${background ? `    tl.fromTo("#${id}-bg", { scale: 1.10, x: 0, y: 0 }, { scale: 1.02, x: 8, y: 6, duration: 6, ease: "none" }, 0);` : ''}
     tl.fromTo("#${id}-flash-inner", { opacity: 0.22 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, 0);
 ${motif.js}
     tl.fromTo("#${id}-series", { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.8, ease: "power3.out" }, 0.6);
@@ -261,17 +281,29 @@ ${motif.js}
   const cap2 = capTexts[1] || '';
   const accent = words(slide.body || '').filter((w) => /\d/.test(w))[0] || '';
 
-  const groups = [
-    captionGroup(`${id}-cap1`, cap1, 0.7, 2.6, accent.replace(/[^a-zA-Z0-9]/g, '')),
-  ];
-  if (cap2) groups.push(captionGroup(`${id}-cap2`, cap2, 3.5, 2.4, accent.replace(/[^a-zA-Z0-9]/g, '')));
+  const accentWord = accent.replace(/[^a-zA-Z0-9]/g, '');
+  let cap1Start = 0.7;
+  let cap1Dur = 2.6;
+  let cap2Start = 3.5;
+  let cap2Dur = 2.4;
+  if (voice && Number.isFinite(voice.duration) && voice.duration > 0.5) {
+    // Sync caption groups to the spoken line.
+    cap1Start = Math.max(0.3, voice.start + 0.05);
+    cap1Dur = Math.min(4, Math.max(1.8, voice.duration * 0.55));
+    cap2Start = cap1Start + cap1Dur;
+    cap2Dur = Math.min(3.2, Math.max(1.4, voice.start + voice.duration + 0.35 - cap2Start));
+  }
+  const groups = [captionGroup(`${id}-cap1`, cap1, cap1Start, cap1Dur, accentWord)];
+  if (cap2) groups.push(captionGroup(`${id}-cap2`, cap2, cap2Start, cap2Dur, accentWord));
 
   return `<template>
   <style>${actCss(id, palette)}</style>
   <div id="root" data-composition-id="${id}" data-width="${WIDTH}" data-height="${HEIGHT}">
 ${LATTICE(id)}
+    ${background ? `<img class="${id}-bg" id="${id}-bg" src="${background}" alt="" data-layout-ignore />` : ''}
     <div class="${id}-glow"></div>
-    <div class="${id}-label">Untold History</div>
+    ${background ? `<div class="${id}-scrim"></div>` : ''}
+    <div class="${id}-label">Khwab Gallery</div>
 ${motif.html}
     <div class="${id}-key" id="${id}-key" style="font-size:${keySize}px">${escapeHtml(key)}</div>
     <div class="${id}-rule" id="${id}-rule"></div>
@@ -283,15 +315,16 @@ ${groups.join('')}
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.fromTo(".${id}-lattice", { x: 0, y: 0 }, { x: 26, y: -26, duration: 6, ease: "none" }, 0);
+${background ? `    tl.fromTo("#${id}-bg", { scale: 1.03, x: 0, y: 0 }, { scale: 1.12, x: -8, y: -10, duration: 6, ease: "none" }, 0);` : ''}
     tl.fromTo("#${id}-flash-inner", { opacity: 0.22 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, 0);
     tl.fromTo("#${id}-label", { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.1);
 ${motif.js}
     tl.fromTo("#${id}-key", { opacity: 0, y: 34, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" }, 0.35);
     tl.fromTo("#${id}-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.inOut" }, 0.9);
-    tl.fromTo("#${id}-cap1 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, 0.7);
-    tl.to("#${id}-cap1 .cap-inner", { opacity: 0, duration: 0.18, ease: "power2.in" }, 3.2);
-${cap2 ? `    tl.fromTo("#${id}-cap2 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, 3.5);
-    tl.to("#${id}-cap2 .cap-inner", { opacity: 0, duration: 0.2, ease: "power2.in" }, 5.5);` : ''}
+    tl.fromTo("#${id}-cap1 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap1Start.toFixed(2)});
+    tl.to("#${id}-cap1 .cap-inner", { opacity: 0, duration: 0.18, ease: "power2.in" }, ${(cap1Start + cap1Dur - 0.12).toFixed(2)});
+${cap2 ? `    tl.fromTo("#${id}-cap2 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap2Start.toFixed(2)});
+    tl.to("#${id}-cap2 .cap-inner", { opacity: 0, duration: 0.2, ease: "power2.in" }, ${(cap2Start + cap2Dur - 0.1).toFixed(2)});` : ''}
     window.__timelines["${id}"] = tl;
   </script>
 </template>
@@ -307,8 +340,8 @@ ${cap2 ? `    tl.fromTo("#${id}-cap2 .w", { y: 26, opacity: 0 }, { y: 0, opacity
  * @param {string} [opts.musicPath]
  * @returns {{projectDir:string, entry:string}}
  */
-function buildHfProject({ projectDir, topic, copy, musicPath, voiceoverPath }) {
-  const palette = PALETTES[topic.category] || PALETTES['World History'];
+function buildHfProject({ projectDir, topic, copy, musicPath, voiceoverPath, backgrounds = [], voiceLines = [] }) {
+  const palette = paletteFor(topic);
   const compositionsDir = path.join(projectDir, 'compositions');
   fs.mkdirSync(compositionsDir, { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
@@ -320,7 +353,13 @@ function buildHfProject({ projectDir, topic, copy, musicPath, voiceoverPath }) {
   for (let i = 0; i < actCount; i++) {
     const isLast = i === actCount - 1;
     const slide = slides[Math.min(i, slides.length - 1)] || { body: topic.summary || '' };
-    const html = buildAct({ index: i, topic, slide, palette, isLast });
+    let background = null;
+    if (backgrounds[i]) {
+      const name = `act${i + 1}.jpg`;
+      fs.writeFileSync(path.join(projectDir, 'assets', name), backgrounds[i]);
+      background = `assets/${name}`;
+    }
+    const html = buildAct({ index: i, topic, slide, palette, isLast, background, voice: voiceLines[i] });
     fs.writeFileSync(path.join(compositionsDir, `act${i + 1}.html`), html);
     hosts.push(`      <div id="act${i + 1}" data-composition-id="act${i + 1}" data-composition-src="compositions/act${i + 1}.html" data-start="${i * 6}" data-duration="6" data-track-index="1" data-track-kind="graphics" data-width="${WIDTH}" data-height="${HEIGHT}"></div>`);
   }
@@ -375,6 +414,7 @@ ${audioTag}
 
 module.exports = {
   buildHfProject,
+  paletteFor,
   PALETTES,
   splitCaption,
   shortTitle,

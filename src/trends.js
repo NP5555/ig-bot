@@ -241,7 +241,8 @@ async function runTrends() {
       candidate.reasons.push('trend-keyword');
     }
     if (PAKISTAN_PATTERN.test(`${candidate.title} ${candidate.text}`)) {
-      candidate.score += 1;
+      // REELS_PLAYBOOK: lead niche is South Asia / the Muslim world.
+      candidate.score += 3;
       candidate.reasons.push('pakistan-link');
     }
     const category = suggestCategory(candidate.title, candidate.text);
@@ -301,6 +302,16 @@ async function runTrends() {
     `ig-bot trending history suggestions for ${today}:\n${lines.join('\n')}\nApprove with: node scripts/approve.js <id>`,
     config
   );
+
+  // REELS_PLAYBOOK topic supply: keep 30+ approved topics buffered.
+  const ready = loadTopicsFile().topics.filter((t) => t.approved && !t.posted).length;
+  if (ready < 14) {
+    await sendTelegram(
+      `ig-bot ALERT: only ${ready} approved unposted topic(s) left. Approve suggestions or add topics.`,
+      config
+    );
+    logger.warn(`Topic buffer low: ${ready} approved unposted topic(s).`);
+  }
 
   return suggestions;
 }

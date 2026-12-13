@@ -18,6 +18,9 @@ const HOOK_FORMULAS = [
   { id: 'stakes', template: 'The events of {year} changed the region forever.', requiresYear: true },
   { id: 'challenge', template: 'Can you guess how the {event} ended?' },
   { id: 'hidden', template: 'The part of the {event} nobody talks about.' },
+  // REELS_PLAYBOOK hook formulas (safe open loops, no unverified claims).
+  { id: 'skipped', template: 'The part of the {event} your textbook skipped.' },
+  { id: 'unexpected', template: 'The {event} did something nobody expected.' },
 ];
 
 // A2 targets. Model output is accepted only when all five slides fall inside
@@ -270,6 +273,10 @@ function buildHook(formula, topic, sourceText) {
       return `Can you guess how ${event} ended?`;
     case 'hidden':
       return `The part of ${event} nobody talks about.`;
+    case 'skipped':
+      return `The part of ${event} your textbook skipped.`;
+    case 'unexpected':
+      return `${capitalizeFirst(event)} did something nobody expected.`;
     default:
       return `What really happened when ${event} unfolded?`;
   }

@@ -89,7 +89,7 @@ function pickNextTopic({ topicId = null, requireApproved = true, allowPosted = f
   return { topic: finalPool[0], data };
 }
 
-function markTopicPosted(topicId, postedDate) {
+function markTopicPosted(topicId, postedDate, mediaId = null) {
   const data = loadTopicsFile();
   const idx = data.topics.findIndex((t) => Number(t.id) === Number(topicId));
   if (idx === -1) {
@@ -97,6 +97,7 @@ function markTopicPosted(topicId, postedDate) {
   }
   data.topics[idx].posted = true;
   data.topics[idx].postedDate = postedDate;
+  if (mediaId) data.topics[idx].mediaId = String(mediaId);
   saveTopicsFile(data);
   return data.topics[idx];
 }

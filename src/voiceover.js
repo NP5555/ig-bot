@@ -131,7 +131,10 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
     const r = spawnSync(ffmpegBin(), args, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
     if (r.status !== 0) throw new Error(`voiceover assembly failed: ${(r.stderr || '').slice(-500)}`);
     logger.info(`Voiceover track built: ${outPath} (${clips.length} line(s))`);
-    return outPath;
+    return {
+      path: outPath,
+      lines: clips.map((clip, i) => ({ text: usable[i].text, start: clip.start, duration: clip.duration })),
+    };
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
   }

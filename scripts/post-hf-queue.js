@@ -3,7 +3,7 @@ const path = require('path');
 const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
 const { readState, updateState } = require('../src/state');
-const { uploadVideo } = require('../src/storage');
+const { uploadVideo, uploadImage } = require('../src/storage');
 const { publishReel, refreshTokenIfDue } = require('../src/instagram');
 const { markTopicPosted, loadTopicsFile } = require('../src/topics');
 
@@ -76,12 +76,12 @@ async function main() {
     const topic = loadTopicsFile().topics.find((t) => Number(t.id) === Number(manifest.topicId));
     if (!topic) {
       logger.warn(`Topic #${manifest.topicId} not found; skipping ${manifestName}.`);
-      moveToPosted([videoPath, manifestPath]);
+      moveToPosted([videoPath, manifestPath, ...(coverPath && fs.existsSync(coverPath) ? [coverPath] : [])]);
       continue;
     }
     if (topic.posted) {
       logger.warn(`Topic #${manifest.topicId} already posted on ${topic.postedDate}; skipping ${manifestName}.`);
-      moveToPosted([videoPath, manifestPath]);
+      moveToPosted([videoPath, manifestPath, ...(coverPath && fs.existsSync(coverPath) ? [coverPath] : [])]);
       continue;
     }
 
@@ -90,8 +90,18 @@ async function main() {
       const videoUrl = await uploadVideo(videoPath, config, {
         publicId: `${today}-topic-${manifest.topicId}-hf`,
       });
-      const mediaId = await publishReel(videoUrl, manifest.caption || '', config, { shareToFeed: config.reelShareToFeed !== false });
-      markTopicPosted(manifest.topicId, today);
+      let coverUrl;
+      const coverPath = manifest.coverPath ? path.join(QUEUE_DIR, path.basename(manifest.coverPath)) : null;
+      if (coverPath && fs.existsSync(coverPath)) {
+        coverUrl = await uploadImage(fs.readFileSync(coverPath), config, {
+          publicId: `${today}-topic-${manifest.topicId}-cover`,
+        });
+      }
+      const mediaId = await publishReel(videoUrl, manifest.caption || '', config, {
+        shareToFeed: config.reelShareToFeed !== false,
+        coverUrl,
+      });
+      markTopicPosted(manifest.topicId, today, mediaId);
       updateState((s) => ({
         ...s,
         lastTopicPostDate: today,
@@ -100,7 +110,7 @@ async function main() {
         topicPostCountToday: alreadyToday + posted + 1,
       }));
       logger.info(`Posted topic #${manifest.topicId} reel! Media ID: ${mediaId}`);
-      moveToPosted([videoPath, manifestPath]);
+      moveToPosted([videoPath, manifestPath, ...(coverPath && fs.existsSync(coverPath) ? [coverPath] : [])]);
       posted++;
     } catch (err) {
       logger.error(`Failed to post ${manifestName}: ${err.message}`);

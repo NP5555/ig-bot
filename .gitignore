@@ -3,3 +3,9 @@ node_modules/
 output/
 logs/
 data/state.json
+data/vps/
+hf-work/
+hf-renders/
+hf-queue/
+assets/music/
+topics.json.vpsrun.bak

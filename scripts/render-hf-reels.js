@@ -8,6 +8,9 @@ const { generateCopy } = require('../src/copywriter');
 const { buildCaption } = require('../src/captions');
 const { buildHfProject } = require('../src/hfReel');
 const { buildVoiceoverTrack } = require('../src/voiceover');
+const { buildPrompt } = require('../src/imagePrompts');
+const { renderHistoryBackground } = require('../src/topics');
+const { generateSlideWithFallback } = require('../src/imageGen');
 
 const ROOT = path.resolve(__dirname, '..');
 const CACHE_DIR = path.join(ROOT, 'data', 'vps');
@@ -131,8 +134,19 @@ async function main() {
       fs.rmSync(projectDir, { recursive: true, force: true });
       fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
 
-      // Voiceover says what is on screen: hook, caption groups, closing CTA.
+      // Topic-specific artwork: one generated background per act.
+      const backgrounds = [];
+      for (let act = 0; act < 5; act++) {
+        const slideIdx = Math.min(act, copy.slides.length - 1);
+        const { prompt, steps, seed } = buildPrompt(topic, slideIdx, { aspect: '9:16' });
+        logger.info(`Artwork ${act + 1}/5 for topic #${topic.id}...`);
+        const img = await generateSlideWithFallback(prompt, config, { steps, seed });
+        backgrounds.push(await renderHistoryBackground(img, { width: 1080, height: 1920 }));
+      }
+
+      // Voiceover says what is on screen: hook, fact lines, closing CTA.
       let voiceoverPath = null;
+      let voiceLines = [];
       if (!hasFlag('--no-voice')) {
         const lines = [];
         for (let act = 0; act < 5; act++) {
@@ -146,11 +160,15 @@ async function main() {
           lines.push({ text: slide.body, start: actStart + 0.5 });
         }
         try {
-          voiceoverPath = await buildVoiceoverTrack(lines, {
+          const voice = await buildVoiceoverTrack(lines, {
             durationSec: 30,
             outPath: path.join(projectDir, 'assets', 'voiceover.mp3'),
             config,
           });
+          if (voice) {
+            voiceoverPath = voice.path;
+            voiceLines = voice.lines;
+          }
         } catch (voiceErr) {
           logger.warn(`Voiceover failed (${voiceErr.message}); rendering without voice.`);
         }
@@ -162,6 +180,8 @@ async function main() {
         copy,
         musicPath: config.reelMusicPath || process.env.REEL_MUSIC_PATH || '',
         voiceoverPath,
+        backgrounds,
+        voiceLines,
       });
 
       const report = checkProject(projectDir);
@@ -174,23 +194,32 @@ async function main() {
         throw new Error(`HyperFrames render failed for topic #${topic.id}: ${(r.stderr || r.stdout || '').slice(-600)}`);
       }
 
+      // Cover thumbnail: a clean frame from the hook act.
+      let coverPath = null;
+      const coverCandidate = outPath.replace(/\.mp4$/, '-cover.jpg');
+      const ffmpeg = process.env.FFMPEG_PATH || path.join(require('os').homedir(), '.local', 'bin', 'ffmpeg');
+      const cover = run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', '2.2', '-i', outPath, '-frames:v', '1', coverCandidate]);
+      if (cover.status === 0 && fs.existsSync(coverCandidate)) coverPath = coverCandidate;
+
       const manifest = {
         topicId: topic.id,
         title: topic.title,
         category: topic.category,
         caption: captionResult.caption,
         hashtags: captionResult.hashtags,
+        hookFormula: copy.hookFormula || null,
         videoPath: outPath,
+        coverPath,
         renderedAt: new Date().toISOString(),
       };
       const manifestPath = outPath.replace(/\.mp4$/, '.json');
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-      results.push({ video: outPath, manifest: manifestPath });
+      results.push({ video: outPath, manifest: manifestPath, cover: coverPath });
       logger.info(`Rendered topic #${topic.id} -> ${outPath}`);
     }
 
     if (push && results.length) {
-      pushToVps(results.flatMap((r) => [r.video, r.manifest]));
+      pushToVps(results.flatMap((r) => [r.video, r.manifest, ...(r.cover ? [r.cover] : [])]));
     }
   } finally {
     // Restore the real topics.json if we swapped in the VPS copy.

@@ -4,9 +4,7 @@ const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
 const { readState, updateState } = require('../src/state');
 const { buildPrompt } = require('../src/imagePrompts');
-const cloudflare = require('../src/cloudflare');
-const huggingface = require('../src/huggingface');
-const pollinations = require('../src/pollinations');
+const { generateSlideWithFallback } = require('../src/imageGen');
 const { uploadImage, uploadVideo } = require('../src/storage');
 const { publishCarousel, publishReel, refreshTokenIfDue } = require('../src/instagram');
 const { sendTelegram } = require('../src/notify');
@@ -21,50 +19,6 @@ function getArgValue(flag) {
   const prefix = `${flag}=`;
   const match = process.argv.find((arg) => arg.startsWith(prefix));
   return match ? match.slice(prefix.length) : null;
-}
-
-// Cloudflare Workers AI quotas are per account/day. Once an image request is
-// rejected for quota exhaustion, skip the remaining retries in this process.
-let cloudflareImageQuotaExhausted = false;
-
-function isCloudflareQuotaError(err) {
-  return /daily free allocation|used up your|upgrade to .*paid|HTTP 429/i.test(String(err?.message || ''));
-}
-
-async function generateSlideWithFallback(prompt, config, { steps, seed }) {
-  let cfErr;
-
-  if (cloudflareImageQuotaExhausted) {
-    logger.info('Cloudflare image quota already exhausted in this process; using Pollinations fallback.');
-  } else {
-    try {
-      return await cloudflare.generateImage(prompt, config, {
-        steps,
-        seed,
-        validateQuality: true,
-        qualityRetries: 2,
-      });
-    } catch (err) {
-      cfErr = err;
-      if (isCloudflareQuotaError(err)) cloudflareImageQuotaExhausted = true;
-      logger.warn(`Cloudflare failed (${err.message}); attempting Pollinations fallback...`);
-    }
-  }
-
-  try {
-    return await pollinations.generateImage(prompt, config, { seed });
-  } catch (pollinationsErr) {
-    logger.warn(`Pollinations failed (${pollinationsErr.message}); attempting Hugging Face fallback...`);
-    try {
-      return await huggingface.generateImage(prompt, config);
-    } catch (hfErr) {
-      const failures = [];
-      if (cfErr) failures.push(`Cloudflare (${cfErr.message})`);
-      failures.push(`Pollinations (${pollinationsErr.message})`);
-      failures.push(`Hugging Face (${hfErr.message})`);
-      throw new Error(`${failures.join(', ')} all failed`);
-    }
-  }
 }
 
 function flagForManualReview(today, topicId, reason) {

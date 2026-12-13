@@ -19,7 +19,9 @@
     "hf:render": "node scripts/render-hf-reels.js",
     "hf:daily": "node scripts/render-hf-reels.js --count=2 --push",
     "hf:post": "node scripts/post-hf-queue.js",
-    "find-music": "node scripts/find-music.js"
+    "find-music": "node scripts/find-music.js",
+    "insights": "node scripts/collect-insights.js",
+    "insights:report": "node scripts/collect-insights.js --report"
   },
   "engines": {
     "node": ">=20.0.0"
