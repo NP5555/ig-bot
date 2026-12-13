@@ -92,7 +92,11 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
       fs.writeFileSync(p, buf);
       const dur = probeDuration(p);
       // Keep each line at its beat, but never overlap the previous one.
-      const start = Math.max(Number(usable[i].start) || 0, cursor + 0.12);
+      let start = Math.max(Number(usable[i].start) || 0, cursor + 0.12);
+      // The closing line must always be heard in full.
+      if (i === usable.length - 1 && start + dur > durationSec) {
+        start = Math.max(cursor + 0.12, durationSec - dur - 0.2);
+      }
       if (start + dur > durationSec) {
         logger.warn(`Voice line ${i + 1} runs past the reel end (${(start + dur).toFixed(1)}s > ${durationSec}s); it will be cut.`);
       }
