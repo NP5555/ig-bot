@@ -194,7 +194,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
     const videoUrl = await uploadVideo(videoPath, config, {
       publicId: `${today}-topic-${topic.id}-reel-hf`,
     });
-    mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: true });
+    mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: config.reelShareToFeed !== false });
   } else if (isReel) {
     const result = await createReelVideo(images, { durationSec: config.reelDurationSec || 30, config, captions: captionOverlays });
     try {
@@ -202,7 +202,7 @@ async function postOneTopic({ config, today, recentCategories, isDryRun, textOnl
       const videoUrl = await uploadVideo(result.outputPath, config, {
         publicId: `${today}-topic-${topic.id}-reel`,
       });
-      mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: true });
+      mediaId = await publishReel(videoUrl, caption, config, { shareToFeed: config.reelShareToFeed !== false });
     } finally {
       cleanupReelTemp(result);
     }

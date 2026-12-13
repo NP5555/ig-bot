@@ -90,7 +90,7 @@ async function main() {
       const videoUrl = await uploadVideo(videoPath, config, {
         publicId: `${today}-topic-${manifest.topicId}-hf`,
       });
-      const mediaId = await publishReel(videoUrl, manifest.caption || '', config, { shareToFeed: true });
+      const mediaId = await publishReel(videoUrl, manifest.caption || '', config, { shareToFeed: config.reelShareToFeed !== false });
       markTopicPosted(manifest.topicId, today);
       updateState((s) => ({
         ...s,

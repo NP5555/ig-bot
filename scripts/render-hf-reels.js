@@ -6,7 +6,7 @@ const logger = require('../src/logger');
 const { pickNextTopic } = require('../src/topics');
 const { generateCopy } = require('../src/copywriter');
 const { buildCaption } = require('../src/captions');
-const { buildHfProject, splitCaption } = require('../src/hfReel');
+const { buildHfProject } = require('../src/hfReel');
 const { buildVoiceoverTrack } = require('../src/voiceover');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -142,9 +142,8 @@ async function main() {
             continue;
           }
           const slide = copy.slides[Math.min(act, copy.slides.length - 1)];
-          const parts = splitCaption(slide.body, 8);
-          lines.push({ text: parts[0], start: actStart + 0.7 });
-          if (parts[1]) lines.push({ text: parts[1], start: actStart + 3.5 });
+          // Speak the whole line for natural delivery; placement is sequential.
+          lines.push({ text: slide.body, start: actStart + 0.5 });
         }
         try {
           voiceoverPath = await buildVoiceoverTrack(lines, {

@@ -57,6 +57,7 @@ function loadConfig({ required = ALL_REQUIRED_VARS } = {}) {
     postFormat: (process.env.POST_FORMAT || 'carousel').toLowerCase(),
     reelMusicPath: process.env.REEL_MUSIC_PATH || '',
     reelMusicCredit: process.env.REEL_MUSIC_CREDIT || '',
+    reelShareToFeed: String(process.env.REEL_SHARE_TO_FEED || 'true').toLowerCase() !== 'false',
     reelDurationSec: Math.max(15, Math.min(60, parseInt(process.env.REEL_DURATION_SEC, 10) || 30)),
     reelFps: Math.max(24, Math.min(30, parseInt(process.env.REEL_FPS, 10) || 30)),
     tz: process.env.TZ || 'Asia/Karachi',

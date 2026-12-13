@@ -9,6 +9,38 @@ const logger = require('./logger');
 
 const DEFAULT_VOICE = '@cf/deepgram/aura-2-en';
 
+function ffprobeBin() {
+  if (process.env.FFPROBE_PATH) return process.env.FFPROBE_PATH;
+  const r = spawnSync('ffprobe', ['-version'], { encoding: 'utf8' });
+  if (!r.error && r.status === 0) return 'ffprobe';
+  const local = path.join(os.homedir(), '.local', 'bin', 'ffprobe');
+  if (fs.existsSync(local)) return local;
+  throw new Error('ffprobe not found');
+}
+
+/** Make text read naturally: no markdown, spoken numbers/units, no stray symbols. */
+function normalizeForSpeech(text) {
+  return String(text || '')
+    .replace(/[*_`#>|~]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/\bCE\b/g, 'C E')
+    .replace(/\bBCE\b/g, 'B C E')
+    .replace(/\bSt\.\s/g, 'Saint ')
+    .replace(/\bvs\.?\b/gi, 'versus')
+    .replace(/\be\.g\./gi, 'for example')
+    .replace(/\bi\.e\./gi, 'that is')
+    .replace(/[""]/g, '')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .trim();
+}
+
+function probeDuration(filePath) {
+  const r = spawnSync(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath], { encoding: 'utf8' });
+  const value = parseFloat(r.stdout);
+  return Number.isFinite(value) ? value : 3;
+}
+
 function ffmpegBin() {
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
   const r = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
@@ -19,7 +51,7 @@ function ffmpegBin() {
 }
 
 async function synthesizeLine(text, config, { voice = DEFAULT_VOICE } = {}) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const clean = normalizeForSpeech(text);
   if (!clean) throw new Error('TTS text is empty');
   const url = `https://api.cloudflare.com/client/v4/accounts/${config.cfAccountId}/ai/run/${voice}`;
   const res = await fetch(url, {
@@ -53,12 +85,21 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-voice-'));
   const clips = [];
   try {
+    let cursor = 0;
     for (let i = 0; i < usable.length; i++) {
       const buf = await synthesizeLine(usable[i].text, config);
       const p = path.join(tmpDir, `line-${i}.mp3`);
       fs.writeFileSync(p, buf);
-      clips.push({ path: p, start: Math.max(0, Number(usable[i].start) || 0) });
+      const dur = probeDuration(p);
+      // Keep each line at its beat, but never overlap the previous one.
+      const start = Math.max(Number(usable[i].start) || 0, cursor + 0.12);
+      if (start + dur > durationSec) {
+        logger.warn(`Voice line ${i + 1} runs past the reel end (${(start + dur).toFixed(1)}s > ${durationSec}s); it will be cut.`);
+      }
+      clips.push({ path: p, start, duration: dur });
+      cursor = start + dur;
     }
+    logger.info(`Voice lines: ${clips.map((c) => `${c.start.toFixed(1)}s+${c.duration.toFixed(1)}s`).join(', ')}`);
 
     const args = ['-y'];
     for (const clip of clips) args.push('-i', clip.path);
@@ -94,6 +135,7 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
 
 module.exports = {
   DEFAULT_VOICE,
+  normalizeForSpeech,
   synthesizeLine,
   buildVoiceoverTrack,
 };
