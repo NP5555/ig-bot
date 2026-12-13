@@ -15,7 +15,11 @@
     "approve-topics": "node scripts/approve-topics.js",
     "check": "node scripts/preflight.js",
     "check:online": "node scripts/preflight.js --online",
-    "refresh-token": "node scripts/refresh-token.js"
+    "refresh-token": "node scripts/refresh-token.js",
+    "hf:render": "node scripts/render-hf-reels.js",
+    "hf:daily": "node scripts/render-hf-reels.js --count=2 --push",
+    "hf:post": "node scripts/post-hf-queue.js",
+    "find-music": "node scripts/find-music.js"
   },
   "engines": {
     "node": ">=20.0.0"
