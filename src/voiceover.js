@@ -90,7 +90,20 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
       const buf = await synthesizeLine(usable[i].text, config);
       const p = path.join(tmpDir, `line-${i}.mp3`);
       fs.writeFileSync(p, buf);
-      const dur = probeDuration(p);
+      let dur = probeDuration(p);
+      let linePath = p;
+      // Long sentences are sped up (max 1.6x) instead of being cut, so every
+      // line fits its act and the closing CTA is always heard.
+      const MAX_LINE_SEC = 5.6;
+      if (dur > MAX_LINE_SEC) {
+        const speed = Math.min(1.6, dur / MAX_LINE_SEC);
+        const fastPath = path.join(tmpDir, `line-${i}-fast.mp3`);
+        const fr = spawnSync(ffmpegBin(), ['-y', '-i', p, '-filter:a', `atempo=${speed.toFixed(3)}`, '-c:a', 'libmp3lame', '-b:a', '192k', fastPath], { encoding: 'utf8' });
+        if (fr.status === 0 && fs.existsSync(fastPath)) {
+          linePath = fastPath;
+          dur = dur / speed;
+        }
+      }
       // Keep each line at its beat, but never overlap the previous one.
       let start = Math.max(Number(usable[i].start) || 0, cursor + 0.12);
       // The closing line must always be heard in full.
@@ -100,7 +113,7 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
       if (start + dur > durationSec) {
         logger.warn(`Voice line ${i + 1} runs past the reel end (${(start + dur).toFixed(1)}s > ${durationSec}s); it will be cut.`);
       }
-      clips.push({ path: p, start, duration: dur });
+      clips.push({ path: linePath, start, duration: dur });
       cursor = start + dur;
     }
     logger.info(`Voice lines: ${clips.map((c) => `${c.start.toFixed(1)}s+${c.duration.toFixed(1)}s`).join(', ')}`);
