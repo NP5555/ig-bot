@@ -22,6 +22,8 @@ const HF_CLI = process.env.HF_CLI
 const VPS = process.env.VPS_HOST || 'ubuntu@130.210.17.190';
 const SSH_KEY = process.env.VPS_SSH_KEY || '/home/naeem/Downloads/ssh-key-2026-11-18 (1).key';
 const VPS_APP_DIR = process.env.VPS_APP_DIR || '/home/ubuntu/ig-bot';
+// The same script runs on the laptop (render + push) and on the VPS (render locally).
+const IS_VPS = fs.existsSync(VPS_APP_DIR);
 
 function getArgValue(flag) {
   const prefix = `${flag}=`;
@@ -38,6 +40,7 @@ function run(cmd, args, opts = {}) {
 }
 
 function vpsJson(remotePath) {
+  if (IS_VPS) return JSON.parse(fs.readFileSync(remotePath, 'utf8'));
   const r = run('ssh', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', VPS, `cat ${remotePath}`]);
   if (r.status !== 0) throw new Error(`ssh cat ${remotePath} failed: ${(r.stderr || '').slice(0, 300)}`);
   return JSON.parse(r.stdout);
@@ -57,6 +60,13 @@ function readJsonIfExists(p, fallback) {
 }
 
 function pushToVps(files) {
+  const queueDir = path.join(VPS_APP_DIR, 'hf-queue');
+  fs.mkdirSync(queueDir, { recursive: true });
+  if (IS_VPS) {
+    for (const file of files) fs.copyFileSync(file, path.join(queueDir, path.basename(file)));
+    logger.info(`Queued ${files.length} file(s) in ${queueDir}`);
+    return;
+  }
   const r = run('ssh', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', VPS, `mkdir -p ${VPS_APP_DIR}/hf-queue`]);
   if (r.status !== 0) throw new Error(`ssh mkdir failed: ${(r.stderr || '').slice(0, 300)}`);
   const s = run('scp', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', ...files, `${VPS}:${VPS_APP_DIR}/hf-queue/`]);
@@ -65,6 +75,11 @@ function pushToVps(files) {
 }
 
 function vpsQueueCount() {
+  if (IS_VPS) {
+    const dir = path.join(VPS_APP_DIR, 'hf-queue');
+    if (!fs.existsSync(dir)) return 0;
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).length;
+  }
   const r = run('ssh', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', VPS, `ls ${VPS_APP_DIR}/hf-queue/*.json 2>/dev/null | wc -l`]);
   return parseInt(String(r.stdout || '').trim(), 10) || 0;
 }
