@@ -64,6 +64,11 @@ function pushToVps(files) {
   logger.info(`Pushed ${files.length} file(s) to ${VPS}:${VPS_APP_DIR}/hf-queue/`);
 }
 
+function vpsQueueCount() {
+  const r = run('ssh', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', VPS, `ls ${VPS_APP_DIR}/hf-queue/*.json 2>/dev/null | wc -l`]);
+  return parseInt(String(r.stdout || '').trim(), 10) || 0;
+}
+
 function checkProject(projectDir) {
   const r = run(process.execPath, [HF_CLI, 'check', '--safe-zone', 'reels', '--json'], { cwd: projectDir });
   let report = null;
@@ -94,6 +99,15 @@ async function main() {
 
   if (sync) syncFromVps();
 
+  // Refill only what the VPS queue is missing, so the daily automation is idempotent.
+  let toRender = count;
+  if ((push || sync) && !hasFlag('--force-render')) {
+    const queued = vpsQueueCount();
+    toRender = Math.max(0, count - queued);
+    logger.info(`VPS queue has ${queued} reel(s); rendering ${toRender} to reach ${count}.`);
+    if (toRender === 0) return;
+  }
+
   const topicsFile = readJsonIfExists(path.join(CACHE_DIR, 'topics.json'), null);
   const state = readJsonIfExists(path.join(CACHE_DIR, 'state.json'), {}) || {};
   if (topicsFile) {
@@ -113,7 +127,7 @@ async function main() {
   let recentCategories = Array.isArray(state.recentTopicCategories) ? [...state.recentTopicCategories] : [];
 
   try {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < toRender; i++) {
       const { topic } = pickNextTopic({
         topicId: i === 0 ? topicId : null,
         requireApproved: true,
@@ -122,7 +136,7 @@ async function main() {
         excludeIds: used,
       });
       used.push(topic.id);
-      logger.info(`[HF ${i + 1}/${count}] Topic #${topic.id}: ${topic.title}`);
+      logger.info(`[HF ${i + 1}/${toRender}] Topic #${topic.id}: ${topic.title}`);
 
       const copy = await generateCopy(topic, config, { lastHookFormula });
       lastHookFormula = copy.hookFormula || lastHookFormula;
@@ -200,6 +214,11 @@ async function main() {
       const ffmpeg = process.env.FFMPEG_PATH || path.join(require('os').homedir(), '.local', 'bin', 'ffmpeg');
       const cover = run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', '2.2', '-i', outPath, '-frames:v', '1', coverCandidate]);
       if (cover.status === 0 && fs.existsSync(coverCandidate)) coverPath = coverCandidate;
+
+      if (!hasFlag('--no-voice') && !voiceoverPath && !hasFlag('--allow-silent')) {
+        logger.error(`No voiceover for topic #${topic.id} (TTS quota/error); not queueing a silent reel. Use --allow-silent to override.`);
+        continue;
+      }
 
       const manifest = {
         topicId: topic.id,
