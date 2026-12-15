@@ -13,6 +13,8 @@ const DEFAULT_USER_AGENT = 'ig-bot/1.0 (ig-bot@khwabgallery.pk)';
 
 const SENSITIVE_PATTERN = /\b(election|protest|scandal|ceasefire|hostage|assassination|shooting|massacre|terror attack|killed|dies|death of|ongoing war|live updates)\b/i;
 const HISTORICAL_MARKER = /\b(battle of|war of|siege of|ancient|medieval|empire|dynasty|revolution|treaty of|discovery of|established in|founded in|(?:1[0-9]{3}|20[0-2][0-9]))\b/i;
+const STORY_RICH_PATTERN = /\b(battle|siege|conquest|empire|dynasty|revolution|discovery|invention|expedition|voyage|treasure|mystery|legend|coronation|rebellion|uprising|independence|fall of|rise of|founder|escape|rescue|survival|shipwreck|eruption|plague|gold|salt|silk|trade route|astronom|mathematic|medicine|vaccine|first flight|space|moon|rocket|telescope|printing press|compass|gunpowder)\b/i;
+const DRY_PATTERN = /\b(amendment|ordinance|regulation|census|electoral|constituency|bylaw|statute|administrative|district|municipality|road|railway station|postal)\b/i;
 const PAKISTAN_PATTERN = /\b(pakistan|lahore|karachi|islamabad|mughal|subcontinent|indus|baloch|sindh|punjab|muslim|islamic|ottoman|arab|persia|afghan|kashmir|bengal)\b/i;
 const SCIENCE_PATTERN = /\b(science|scientist|discovery|invent|physics|chemistry|astronom|mathematic|technology|space|medicine|gravity|vaccine)\b/i;
 
@@ -240,7 +242,15 @@ async function runTrends() {
       candidate.score += 2;
       candidate.reasons.push('trend-keyword');
     }
-    if (PAKISTAN_PATTERN.test(`${candidate.title} ${candidate.text}`)) {
+    const storyText = `${candidate.title} ${candidate.text}`;
+    if (STORY_RICH_PATTERN.test(storyText)) {
+      candidate.score += 2;
+      candidate.reasons.push('story-rich');
+    } else if (DRY_PATTERN.test(storyText)) {
+      candidate.score -= 1;
+      candidate.reasons.push('dry-topic');
+    }
+    if (PAKISTAN_PATTERN.test(storyText)) {
       // REELS_PLAYBOOK: lead niche is South Asia / the Muslim world.
       candidate.score += 3;
       candidate.reasons.push('pakistan-link');

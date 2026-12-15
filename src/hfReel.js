@@ -205,6 +205,20 @@ function actCss(id, palette) {
     .${id}-motif.orbit .moon { fill: ${palette.accent}; stroke: ${palette.accent}; }
     .${id}-motif.star { width: 260px; height: 260px; top: 420px; }
     .${id}-motif.star circle { fill: ${palette.accent}; stroke: ${palette.accent}; }
+    .${id}-year {
+      position: absolute; left: 0; right: 0; top: 330px; text-align: center;
+      font: 900 230px Montserrat, sans-serif; letter-spacing: 0.02em; line-height: 1;
+      color: transparent; -webkit-text-stroke: 2px rgba(${palette.glow}, 0.28);
+      opacity: 0;
+    }
+    .${id}-progress {
+      position: absolute; left: 120px; right: 120px; bottom: 1430px; height: 3px;
+      background: rgba(244, 236, 220, 0.16);
+    }
+    .${id}-progress-fill {
+      position: absolute; left: 0; top: 0; height: 100%; width: 100%;
+      background: ${palette.accent}; transform-origin: 0 50%;
+    }
     .${id}-key {
       position: absolute; left: 0; right: 0; top: 750px; text-align: center;
       font: 900 96px Montserrat, sans-serif; letter-spacing: 0.04em; line-height: 1;
@@ -282,6 +296,8 @@ ${motif.js}
   const accent = words(slide.body || '').filter((w) => /\d/.test(w))[0] || '';
 
   const accentWord = accent.replace(/[^a-zA-Z0-9]/g, '');
+  const year = Number((String(slide.body || '').match(/\b(1[0-9]{3}|20[0-2][0-9])\b/) || [])[0]) || null;
+  const actProgress = (index + 1) / 5;
   let cap1Start = 0.7;
   let cap1Dur = 2.6;
   let cap2Start = 3.5;
@@ -305,7 +321,9 @@ ${LATTICE(id)}
     ${background ? `<div class="${id}-scrim"></div>` : ''}
     <div class="${id}-label">Khwab Gallery</div>
 ${motif.html}
+    ${year ? `<div class="${id}-year" id="${id}-year">${year - 120}</div>` : ''}
     <div class="${id}-key" id="${id}-key" style="font-size:${keySize}px">${escapeHtml(key)}</div>
+    <div class="${id}-progress" id="${id}-progress"><div class="${id}-progress-fill" id="${id}-progress-fill"></div></div>
     <div class="${id}-rule" id="${id}-rule"></div>
 ${groups.join('')}
     <div id="${id}-flash" class="clip ${id}-flash" data-start="0" data-duration="0.25" data-track-index="9">
@@ -321,6 +339,10 @@ ${background ? `    tl.fromTo("#${id}-bg", { scale: 1.03, x: 0, y: 0 }, { scale:
 ${motif.js}
     tl.fromTo("#${id}-key", { opacity: 0, y: 34, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" }, 0.35);
     tl.fromTo("#${id}-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.inOut" }, 0.9);
+    tl.fromTo("#${id}-progress-fill", { scaleX: ${((index) / 5).toFixed(2)} }, { scaleX: ${actProgress.toFixed(2)}, duration: 0.8, ease: "power2.inOut" }, 0.3);
+${year ? `    tl.fromTo("#${id}-year", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.2);
+    const ${id}Year = { v: ${year - 120} };
+    tl.to(${id}Year, { v: ${year}, duration: 1.1, ease: "power2.out", snap: { v: 1 }, onUpdate: () => { document.getElementById("${id}-year").textContent = Math.round(${id}Year.v); } }, 0.25);` : ''}
     tl.fromTo("#${id}-cap1 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap1Start.toFixed(2)});
     tl.to("#${id}-cap1 .cap-inner", { opacity: 0, duration: 0.18, ease: "power2.in" }, ${(cap1Start + cap1Dur - 0.12).toFixed(2)});
 ${cap2 ? `    tl.fromTo("#${id}-cap2 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap2Start.toFixed(2)});

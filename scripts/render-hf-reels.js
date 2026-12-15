@@ -4,7 +4,7 @@ const { spawnSync } = require('child_process');
 const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
 const { pickNextTopic } = require('../src/topics');
-const { generateCopy } = require('../src/copywriter');
+const { generateReelCopy } = require('../src/reelCopy');
 const { buildCaption } = require('../src/captions');
 const { buildHfProject } = require('../src/hfReel');
 const { buildVoiceoverTrack } = require('../src/voiceover');
@@ -153,7 +153,7 @@ async function main() {
       used.push(topic.id);
       logger.info(`[HF ${i + 1}/${toRender}] Topic #${topic.id}: ${topic.title}`);
 
-      const copy = await generateCopy(topic, config, { lastHookFormula });
+      const copy = await generateReelCopy(topic, config);
       lastHookFormula = copy.hookFormula || lastHookFormula;
       const captionResult = buildCaption(topic, copy, config, { hashtagSetIndex });
       hashtagSetIndex = captionResult.nextHashtagSetIndex;
