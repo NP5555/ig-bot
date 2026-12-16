@@ -35,21 +35,55 @@ function words(text) {
   return String(text || '').trim().split(/\s+/).filter(Boolean);
 }
 
-function splitCaption(text, maxWords = 8) {
-  const parts = words(text);
-  if (parts.length <= maxWords) return [parts.join(' ')];
-  const mid = Math.ceil(parts.length / 2);
-  return [parts.slice(0, mid).join(' '), parts.slice(mid).join(' ')];
+function splitCaption(text, maxWords = 10) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const all = words(clean);
+  if (all.length <= maxWords) return [clean];
+
+  // Prefer a real clause boundary (comma, semicolon, dash) near the middle so
+  // the second caption is a phrase, not a dangling fragment.
+  const mid = all.length / 2;
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let i = 1; i < all.length - 1; i++) {
+    if (!/[,;:\u2014-]$/.test(all[i])) continue;
+    const dist = Math.abs(i - mid);
+    if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+  }
+  if (bestIdx > 0 && Math.abs(bestIdx - mid) <= maxWords / 2) {
+    const first = all.slice(0, bestIdx + 1).join(' ').replace(/[,;:\u2014-]+$/, '');
+    const second = all.slice(bestIdx + 1).join(' ');
+    if (first && second) return [first, second];
+  }
+
+  // Otherwise split on a word boundary, never starting the second line with
+  // punctuation and never duplicating the boundary word.
+  let split = Math.ceil(all.length / 2);
+  while (split < all.length - 1 && /^[,;:.\u2014-]/.test(all[split])) split++;
+  return [all.slice(0, split).join(' '), all.slice(split).join(' ')];
 }
 
-function keywordFor(slide, index) {
+const KEYWORD_STOPWORDS = new Set([
+  'about', 'after', 'against', 'because', 'before', 'between', 'during', 'however',
+  'including', 'instead', 'through', 'without', 'which', 'their', 'there', 'these',
+  'those', 'would', 'could', 'should', 'first', 'second', 'third', 'later', 'today',
+  'other', 'where', 'while', 'under', 'often', 'simply', 'called', 'known', 'became',
+  'become', 'referred', 'usually', 'around', 'almost', 'nearly', 'still', 'began',
+]);
+
+function keywordFor(slide, index, topicTitle = '') {
   const body = String(slide.body || '');
-  const year = body.match(/\b\d{4}\b/);
+  const year = body.match(/\b(1[0-9]{3}|20[0-2][0-9])\b/);
   if (year) return year[0];
-  const proper = body.match(/\b([A-Z][a-zA-Z-]{4,})\b/);
-  if (proper) return proper[1].toUpperCase();
-  if (index === 0) return 'THE STORY';
-  return `PART ${index + 1}`;
+  const titleWords = new Set(words(topicTitle).map((w) => w.toLowerCase()));
+  const candidates = words(body)
+    .map((w) => w.replace(/[^A-Za-z-]/g, ''))
+    .filter((w) => w.length >= 6 && !KEYWORD_STOPWORDS.has(w.toLowerCase()) && !titleWords.has(w.toLowerCase()));
+  if (!candidates.length) return `PART ${index + 1}`;
+  // Longest distinctive word reads as a headline and varies act to act.
+  candidates.sort((a, b) => b.length - a.length);
+  return candidates[0].toUpperCase();
 }
 
 function shortTitle(title, max = 32) {
@@ -300,7 +334,6 @@ ${LATTICE(id)}
     ${background ? `<img class="${id}-bg" id="${id}-bg" src="${background}" alt="" data-layout-ignore />` : ''}
     <div class="${id}-glow"></div>
     ${background ? `<div class="${id}-scrim"></div>` : ''}
-    <div class="${id}-label">Khwab Gallery</div>
 ${motif.html}
     <div class="${id}-end">
       <div class="${id}-series" id="${id}-series">Khwab Gallery</div>
@@ -328,7 +361,7 @@ ${motif.js}
   }
 
   const isHook = index === 0;
-  const key = isHook ? shortTitle(topic.title) : keywordFor(slide, index - 1);
+  const key = isHook ? shortTitle(topic.title) : keywordFor(slide, index - 1, topic.title);
   const keyLines = wrapKey(key);
   // Montserrat 900 caps run ~0.95x the font size per character; 888px of usable width.
   const longestLine = Math.max(...keyLines.map((line) => line.length), 1);

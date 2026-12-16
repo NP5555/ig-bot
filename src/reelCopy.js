@@ -13,6 +13,8 @@ const DEFAULT_TEXT_MODELS = [
 const CLOSE_TEXT = 'Follow for tomorrow\'s story.';
 
 const DANGLING_TAIL = /(?:^|\s)(?:as|in|on|at|by|for|with|from|to|into|of|the|a|an|and|or|but|that|which|while|when|after|before|during|part|including|such)\s*$/i;
+// Incomplete trailing phrases left by a hard cut, e.g. "as part of the Soviet".
+const INCOMPLETE_PHRASE = /\s(?:as\s+part\s+of|part\s+of|one\s+of|a\s+series\s+of|such\s+as)(?:\s+the)?\s+[A-Za-z-]*$/i;
 
 function trimToWords(text, max) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -29,6 +31,7 @@ function trimToWords(text, max) {
 
   // Otherwise cut on a word boundary and strip a dangling connector tail.
   let cut = words.slice(0, max).join(' ');
+  cut = cut.replace(INCOMPLETE_PHRASE, '');
   while (DANGLING_TAIL.test(cut)) cut = cut.replace(DANGLING_TAIL, '');
   cut = cut.replace(/[,;:]+$/, '').trim();
   return `${cut}.`;
@@ -79,7 +82,7 @@ function factCandidates(topic) {
 function pickFacts(topic, n = 3) {
   const candidates = factCandidates(topic);
   const facts = candidates.slice(0, n);
-  if (facts.length >= n) return facts.map((s) => trimToWords(s, 22));
+  if (facts.length >= n) return facts.map((s) => trimToWords(s, 24));
 
   // Not enough distinct sentences: split the longest ones into two clauses.
   for (const sentence of candidates) {
@@ -93,7 +96,7 @@ function pickFacts(topic, n = 3) {
       facts.push(part);
     }
   }
-  return facts.map((s) => trimToWords(s, 22));
+  return facts.map((s) => trimToWords(s, 24));
 }
 
 function buildHook(topic, facts) {
