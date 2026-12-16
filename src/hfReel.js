@@ -74,16 +74,19 @@ const KEYWORD_STOPWORDS = new Set([
 
 function keywordFor(slide, index, topicTitle = '') {
   const body = String(slide.body || '');
-  const year = body.match(/\b(1[0-9]{3}|20[0-2][0-9])\b/);
-  if (year) return year[0];
+  // The year already sits in the top-right badge, so it never becomes the headline.
   const titleWords = new Set(words(topicTitle).map((w) => w.toLowerCase()));
   const candidates = words(body)
     .map((w) => w.replace(/[^A-Za-z-]/g, ''))
     .filter((w) => w.length >= 6 && !KEYWORD_STOPWORDS.has(w.toLowerCase()) && !titleWords.has(w.toLowerCase()));
   if (!candidates.length) return `PART ${index + 1}`;
+  // Nouns read better as headlines than verbs or month names.
+  const MONTHS = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+  const nouns = candidates.filter((w) => !MONTHS.test(w) && !/(?:ed|ing)$/i.test(w));
+  const pool = nouns.length ? nouns : candidates;
   // Longest distinctive word reads as a headline and varies act to act.
-  candidates.sort((a, b) => b.length - a.length);
-  return candidates[0].toUpperCase();
+  pool.sort((a, b) => b.length - a.length);
+  return pool[0].toUpperCase();
 }
 
 function shortTitle(title, max = 32) {
