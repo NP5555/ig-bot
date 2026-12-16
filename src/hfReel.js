@@ -52,7 +52,7 @@ function keywordFor(slide, index) {
   return `PART ${index + 1}`;
 }
 
-function shortTitle(title, max = 26) {
+function shortTitle(title, max = 32) {
   const clean = String(title || '').split(':')[0].trim();
   const w = words(clean);
   let out = [];
@@ -173,78 +173,118 @@ function actCss(id, palette) {
     .${id}-lattice { position: absolute; inset: -240px; width: calc(100% + 480px); height: calc(100% + 480px); opacity: 0.5; }
     .${id}-glow {
       position: absolute; inset: 0;
-      background: radial-gradient(ellipse 64% 42% at 50% 36%, rgba(${palette.glow}, 0.15), rgba(10, 20, 22, 0) 70%),
-                  linear-gradient(180deg, rgba(10, 20, 22, 0) 55%, #0a1416 88%);
+      background: radial-gradient(ellipse 64% 42% at 50% 30%, rgba(${palette.glow}, 0.15), rgba(10, 20, 22, 0) 70%);
     }
     .${id}-bg {
       position: absolute; left: -6%; top: -6%; width: 112%; height: 112%;
       object-fit: cover; transform-origin: 50% 50%;
     }
+    /* Artwork stays visible up top; the lower half is always darkened so the
+       copy is readable whatever the generated image turns out to be. */
     .${id}-scrim {
       position: absolute; inset: 0;
-      background: linear-gradient(180deg, rgba(10,20,22,0.72) 0%, rgba(10,20,22,0.18) 32%, rgba(10,20,22,0.10) 46%, rgba(10,20,22,0.55) 62%, rgba(10,20,22,0.92) 100%);
+      background: linear-gradient(180deg,
+        rgba(10,20,22,0.66) 0%,
+        rgba(10,20,22,0.18) 18%,
+        rgba(10,20,22,0.04) 34%,
+        rgba(10,20,22,0.42) 52%,
+        rgba(10,20,22,0.86) 66%,
+        rgba(10,20,22,0.97) 78%,
+        #0a1416 100%);
     }
     .${id}-label {
-      position: absolute; left: 120px; top: 300px;
+      position: absolute; left: 96px; top: 126px;
       font: 700 24px Inter, sans-serif; letter-spacing: 0.38em;
-      color: #8fa8a3; text-transform: uppercase;
+      color: rgba(244,236,220,0.72); text-transform: uppercase;
+    }
+    .${id}-year-badge {
+      position: absolute; right: 96px; top: 118px; text-align: right;
+      font: 800 40px Montserrat, Inter, sans-serif; letter-spacing: 0.06em;
+      color: ${palette.accent};
+    }
+    .${id}-year-badge span {
+      display: block; font: 700 16px Inter, sans-serif; letter-spacing: 0.34em;
+      color: rgba(244,236,220,0.5); margin-top: 6px;
     }
     .${id}-motif {
-      position: absolute; left: 50%; top: 380px; width: 320px; height: 320px;
-      transform: translateX(-50%);
+      position: absolute; left: 50%; top: 300px; width: 300px; height: 300px;
+      transform: translateX(-50%); opacity: 0.9;
     }
     .${id}-motif rect, .${id}-motif path, .${id}-motif line, .${id}-motif circle, .${id}-motif ellipse {
       fill: none; stroke: ${palette.soft}; stroke-width: 2.2;
     }
     .${id}-motif .gold { stroke: ${palette.accent}; }
     .${id}-motif .soft { stroke: ${palette.soft}; stroke-width: 1.4; }
-    .${id}-motif.book { width: 720px; height: 380px; top: 360px; }
+    .${id}-motif.book { width: 660px; height: 350px; top: 290px; }
     .${id}-motif.book .ink-line { stroke: #8fa8a3; stroke-width: 1.5; opacity: 0; }
-    .${id}-motif.orbit { width: 900px; height: 500px; top: 330px; }
+    .${id}-motif.orbit { width: 820px; height: 460px; top: 270px; }
     .${id}-motif.orbit .earth { fill: #0a1416; stroke: ${palette.accent}; }
     .${id}-motif.orbit .moon { fill: ${palette.accent}; stroke: ${palette.accent}; }
-    .${id}-motif.star { width: 260px; height: 260px; top: 420px; }
+    .${id}-motif.star { width: 240px; height: 240px; top: 330px; }
     .${id}-motif.star circle { fill: ${palette.accent}; stroke: ${palette.accent}; }
-    .${id}-year {
-      position: absolute; left: 0; right: 0; top: 330px; text-align: center;
-      font: 900 230px Montserrat, sans-serif; letter-spacing: 0.02em; line-height: 1;
-      color: transparent; -webkit-text-stroke: 2px rgba(${palette.glow}, 0.28);
-      opacity: 0;
-    }
     .${id}-progress {
-      position: absolute; left: 120px; right: 120px; bottom: 1430px; height: 3px;
+      position: absolute; left: 96px; right: 96px; top: 206px; height: 3px;
       background: rgba(244, 236, 220, 0.16);
     }
     .${id}-progress-fill {
       position: absolute; left: 0; top: 0; height: 100%; width: 100%;
       background: ${palette.accent}; transform-origin: 0 50%;
     }
+    /* Headline block: anchored above the caption band, auto-fitted to the frame. */
     .${id}-key {
-      position: absolute; left: 0; right: 0; top: 750px; text-align: center;
-      font: 900 96px Montserrat, sans-serif; letter-spacing: 0.04em; line-height: 1;
-      white-space: nowrap;
+      position: absolute; left: 96px; right: 96px; top: 1010px; text-align: center;
+      font: 900 88px Montserrat, Inter, sans-serif; letter-spacing: 0.005em;
+      line-height: 1.04; text-transform: uppercase;
+      text-shadow: 0 6px 34px rgba(0,0,0,0.75);
     }
+    .${id}-key-line { display: block; }
     .${id}-key .gold { color: ${palette.accent}; }
-    .${id}-rule { position: absolute; left: 390px; top: 872px; width: 300px; height: 3px; background: ${palette.accent}; transform-origin: 50% 50%; }
+    .${id}-rule { position: absolute; left: 50%; top: 1268px; width: 180px; height: 3px; margin-left: -90px; background: ${palette.accent}; transform-origin: 50% 50%; }
     .cap {
-      position: absolute; left: 120px; right: 120px; top: 990px; text-align: center;
-      font: 700 54px Inter, sans-serif; line-height: 1.3; letter-spacing: -0.01em;
+      position: absolute; left: 104px; right: 104px; top: 1330px; text-align: center;
+      font: 600 46px Inter, sans-serif; line-height: 1.34; letter-spacing: -0.005em;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.8);
     }
     .cap .w { display: inline-block; opacity: 0; }
     .cap .accent { color: ${palette.accent}; }
     .${id}-flash { position: absolute; inset: 0; pointer-events: none; }
     .${id}-flash-inner { position: absolute; inset: 0; background: ${palette.accent}; opacity: 0; }
     .${id}-end {
-      position: absolute; left: 120px; right: 120px; top: 900px; text-align: center;
+      position: absolute; left: 104px; right: 104px; top: 1040px; text-align: center;
     }
     .${id}-series {
-      font: 700 40px Inter, sans-serif; letter-spacing: 0.42em; color: ${palette.accent};
+      font: 700 30px Inter, sans-serif; letter-spacing: 0.42em; color: ${palette.accent};
       text-transform: uppercase; white-space: nowrap;
     }
-    .${id}-cta { margin-top: 40px; font: 800 56px Inter, sans-serif; line-height: 1.25; }
+    .${id}-cta { margin-top: 44px; font: 800 64px Inter, sans-serif; line-height: 1.2; }
     .${id}-cta .w { display: inline-block; opacity: 0; }
-    .${id}-handle { position: absolute; left: 0; right: 0; top: 1195px; text-align: center; font: 500 32px Inter, sans-serif; color: #8fa8a3; }
+    .${id}-handle { position: absolute; left: 0; right: 0; top: 1470px; text-align: center; font: 500 30px Inter, sans-serif; color: rgba(244,236,220,0.62); letter-spacing: 0.06em; }
+    .${id}-footer {
+      position: absolute; left: 96px; right: 96px; bottom: 128px;
+      display: flex; justify-content: space-between; align-items: center;
+      font: 600 22px Inter, sans-serif; letter-spacing: 0.24em; text-transform: uppercase;
+      color: rgba(244,236,220,0.42);
+    }
+    .${id}-footer .dot { width: 6px; height: 6px; border-radius: 50%; background: ${palette.accent}; display: inline-block; margin: 0 16px 4px; }
   `;
+}
+
+// Headlines must never clip. Split into at most two balanced lines and let the
+// caller fit the font size to the longest line.
+function wrapKey(text, maxLines = 2) {
+  const w = words(text);
+  const full = w.join(' ');
+  if (!w.length) return [''];
+  if (maxLines < 2 || w.length === 1 || full.length <= 15) return [full];
+  let best = null;
+  for (let split = 1; split < w.length; split++) {
+    const a = w.slice(0, split).join(' ');
+    const b = w.slice(split).join(' ');
+    // Penalise orphan lines ("Sputnik" / "1") so the break stays balanced.
+    const score = Math.max(a.length, b.length) + (Math.min(a.length, b.length) < 4 ? 8 : 0);
+    if (!best || score < best.score) best = { a, b, score };
+  }
+  return best ? [best.a, best.b] : [full];
 }
 
 function buildAct({ index, topic, slide, palette, isLast, background, voice, brand }) {
@@ -267,6 +307,7 @@ ${motif.html}
       <div class="${id}-cta" id="${id}-cta"><span class="w">Follow</span> <span class="w">for</span> <span class="w">tomorrow's</span> <span class="w">story.</span></div>
     </div>
     <div class="${id}-handle" id="${id}-handle">@khwabgallery.pk</div>
+    <div class="${id}-footer"><span>${escapeHtml(String(topic.category || 'History'))}</span><span>5<span class="dot"></span>5</span></div>
     <div id="${id}-flash" class="clip ${id}-flash" data-start="0" data-duration="0.25" data-track-index="9">
       <div id="${id}-flash-inner" class="${id}-flash-inner"></div>
     </div>
@@ -288,8 +329,10 @@ ${motif.js}
 
   const isHook = index === 0;
   const key = isHook ? shortTitle(topic.title) : keywordFor(slide, index - 1);
-  // Montserrat 900 caps run ~1.04x the font size per character; keep inside ~860px.
-  const keySize = Math.max(44, Math.min(96, Math.floor(860 / (1.04 * Math.max(1, key.length)))));
+  const keyLines = wrapKey(key);
+  // Montserrat 900 caps run ~0.95x the font size per character; 888px of usable width.
+  const longestLine = Math.max(...keyLines.map((line) => line.length), 1);
+  const keySize = Math.max(34, Math.min(88, Math.floor(888 / (0.95 * longestLine))));
   const capTexts = splitCaption(slide.body, 8);
   const cap1 = capTexts[0];
   const cap2 = capTexts[1] || '';
@@ -320,12 +363,13 @@ ${LATTICE(id)}
     <div class="${id}-glow"></div>
     ${background ? `<div class="${id}-scrim"></div>` : ''}
     <div class="${id}-label">Khwab Gallery</div>
+${year ? `<div class="${id}-year-badge" id="${id}-year">${year - 120}<span>Est.</span></div>` : ''}
 ${motif.html}
-    ${year ? `<div class="${id}-year" id="${id}-year">${year - 120}</div>` : ''}
-    <div class="${id}-key" id="${id}-key" style="font-size:${keySize}px">${escapeHtml(key)}</div>
+    <div class="${id}-key" id="${id}-key" style="font-size:${keySize}px">${keyLines.map((line) => `<span class="${id}-key-line">${escapeHtml(line)}</span>`).join('')}</div>
     <div class="${id}-progress" id="${id}-progress"><div class="${id}-progress-fill" id="${id}-progress-fill"></div></div>
     <div class="${id}-rule" id="${id}-rule"></div>
 ${groups.join('')}
+    <div class="${id}-footer"><span>${escapeHtml(String(topic.category || 'History'))}</span><span>${index + 1}<span class="dot"></span>5</span></div>
     <div id="${id}-flash" class="clip ${id}-flash" data-start="0" data-duration="0.25" data-track-index="9">
       <div id="${id}-flash-inner" class="${id}-flash-inner"></div>
     </div>
@@ -340,9 +384,9 @@ ${motif.js}
     tl.fromTo("#${id}-key", { opacity: 0, y: 34, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" }, 0.35);
     tl.fromTo("#${id}-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.inOut" }, 0.9);
     tl.fromTo("#${id}-progress-fill", { scaleX: ${((index) / 5).toFixed(2)} }, { scaleX: ${actProgress.toFixed(2)}, duration: 0.8, ease: "power2.inOut" }, 0.3);
-${year ? `    tl.fromTo("#${id}-year", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.2);
+${year ? `    tl.fromTo("#${id}-year", { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 0.2);
     const ${id}Year = { v: ${year - 120} };
-    tl.to(${id}Year, { v: ${year}, duration: 1.1, ease: "power2.out", snap: { v: 1 }, onUpdate: () => { document.getElementById("${id}-year").textContent = Math.round(${id}Year.v); } }, 0.25);` : ''}
+    tl.to(${id}Year, { v: ${year}, duration: 1.1, ease: "power2.out", snap: { v: 1 }, onUpdate: () => { document.getElementById("${id}-year").firstChild.textContent = Math.round(${id}Year.v); } }, 0.25);` : ''}
     tl.fromTo("#${id}-cap1 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap1Start.toFixed(2)});
     tl.to("#${id}-cap1 .cap-inner", { opacity: 0, duration: 0.18, ease: "power2.in" }, ${(cap1Start + cap1Dur - 0.12).toFixed(2)});
 ${cap2 ? `    tl.fromTo("#${id}-cap2 .w", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, stagger: 0.07, ease: "power3.out" }, ${cap2Start.toFixed(2)});
