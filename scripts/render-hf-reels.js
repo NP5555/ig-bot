@@ -3,7 +3,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
-const { pickNextTopic } = require('../src/topics');
+const { pickNextTopic, setTopicApproval } = require('../src/topics');
 const { generateReelCopy } = require('../src/reelCopy');
 const { buildCaption } = require('../src/captions');
 const { buildHfProject } = require('../src/hfReel');
@@ -84,6 +84,26 @@ function vpsQueueCount() {
   return parseInt(String(r.stdout || '').trim(), 10) || 0;
 }
 
+// Topics already sitting in the queue must never be rendered again: the queue
+// refill used to re-pick the reel it was waiting to post, producing duplicates.
+function queuedTopicIds() {
+  const dir = path.join(VPS_APP_DIR, 'hf-queue');
+  if (IS_VPS) {
+    if (!fs.existsSync(dir)) return [];
+    const ids = [];
+    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+      const manifest = readJsonIfExists(path.join(dir, name), null);
+      if (manifest && manifest.topicId !== undefined) ids.push(Number(manifest.topicId));
+    }
+    return ids;
+  }
+  const r = run('ssh', ['-i', SSH_KEY, '-o', 'StrictHostKeyChecking=no', VPS, `grep -ho '"topicId": *[0-9]*' ${dir}/*.json 2>/dev/null`]);
+  return String(r.stdout || '')
+    .split('\n')
+    .map((line) => Number((line.match(/(\d+)/) || [])[1]))
+    .filter((n) => Number.isFinite(n));
+}
+
 function checkProject(projectDir) {
   const r = run(process.execPath, [HF_CLI, 'check', '--safe-zone', 'reels', '--json'], { cwd: projectDir });
   let report = null;
@@ -105,26 +125,33 @@ function checkProject(projectDir) {
 }
 
 async function main() {
-  const count = Math.max(1, Math.min(5, parseInt(getArgValue('--count'), 10) || 2));
+  const config = loadConfig();
+  const count = Math.max(1, Math.min(5, parseInt(getArgValue('--count'), 10) || Number(config.topicsPerDay) || 1));
   const topicId = getArgValue('--topic-id');
   const push = hasFlag('--push');
   const sync = hasFlag('--sync') || hasFlag('--push');
-  const config = loadConfig();
   const today = logger.getKarachiDateString(new Date(), config.tz);
 
   if (sync) syncFromVps();
 
   // Refill only what the VPS queue is missing, so the daily automation is idempotent.
   let toRender = count;
+  let queuedIds = [];
   if ((push || sync) && !hasFlag('--force-render')) {
     const queued = vpsQueueCount();
+    queuedIds = queuedTopicIds();
     toRender = Math.max(0, count - queued);
     logger.info(`VPS queue has ${queued} reel(s); rendering ${toRender} to reach ${count}.`);
     if (toRender === 0) return;
   }
 
-  const topicsFile = readJsonIfExists(path.join(CACHE_DIR, 'topics.json'), null);
-  const state = readJsonIfExists(path.join(CACHE_DIR, 'state.json'), {}) || {};
+  // On the VPS the live files are authoritative; the data/vps cache is only a
+  // laptop-side mirror and goes stale (it shadowed newly seeded topics).
+  const topicsFile = IS_VPS ? null : readJsonIfExists(path.join(CACHE_DIR, 'topics.json'), null);
+  const state = readJsonIfExists(
+    IS_VPS ? path.join(ROOT, 'data', 'state.json') : path.join(CACHE_DIR, 'state.json'),
+    {}
+  ) || {};
   if (topicsFile) {
     // Make src/topics.js read the VPS copy for this run.
     const backup = path.join(ROOT, 'topics.json.vpsrun.bak');
@@ -142,16 +169,20 @@ async function main() {
   let recentCategories = Array.isArray(state.recentTopicCategories) ? [...state.recentTopicCategories] : [];
 
   try {
-    for (let i = 0; i < toRender; i++) {
+    let attempts = 0;
+    const maxAttempts = toRender * 4;
+    while (results.length < toRender && attempts < maxAttempts) {
+      attempts++;
       const { topic } = pickNextTopic({
-        topicId: i === 0 ? topicId : null,
+        topicId: attempts === 1 ? topicId : null,
         requireApproved: true,
         recentCategories,
         today,
-        excludeIds: used,
+        excludeIds: [...used, ...queuedIds],
       });
       used.push(topic.id);
-      logger.info(`[HF ${i + 1}/${toRender}] Topic #${topic.id}: ${topic.title}`);
+      logger.info(`[HF ${results.length + 1}/${toRender}] Topic #${topic.id}: ${topic.title}`);
+      try {
 
       const copy = await generateReelCopy(topic, config);
       lastHookFormula = copy.hookFormula || lastHookFormula;
@@ -163,14 +194,19 @@ async function main() {
       fs.rmSync(projectDir, { recursive: true, force: true });
       fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
 
-      // Topic-specific artwork: one generated background per act.
+      // Topic-specific artwork: one generated background per act. Skipped
+      // entirely with --no-artwork (code-drawn gradient scenes only).
       const backgrounds = [];
-      for (let act = 0; act < 5; act++) {
-        const slideIdx = Math.min(act, copy.slides.length - 1);
-        const { prompt, steps, seed } = buildPrompt(topic, slideIdx, { aspect: '9:16' });
-        logger.info(`Artwork ${act + 1}/5 for topic #${topic.id}...`);
-        const img = await generateSlideWithFallback(prompt, config, { steps, seed });
-        backgrounds.push(await renderHistoryBackground(img, { width: 1080, height: 1920 }));
+      if (!hasFlag('--no-artwork')) {
+        for (let act = 0; act < 5; act++) {
+          const slideIdx = Math.min(act, copy.slides.length - 1);
+          const { prompt, steps, seed } = buildPrompt(topic, slideIdx, { aspect: '9:16' });
+          logger.info(`Artwork ${act + 1}/5 for topic #${topic.id}...`);
+          const img = await generateSlideWithFallback(prompt, config, { steps, seed });
+          backgrounds.push(await renderHistoryBackground(img, { width: 1080, height: 1920 }));
+        }
+      } else {
+        logger.info(`--no-artwork: code-drawn scenes only for topic #${topic.id}.`);
       }
 
       // Voiceover says what is on screen: hook, fact lines, closing CTA.
@@ -218,7 +254,8 @@ async function main() {
 
       const outPath = path.join(OUTPUT_DIR, `${today}-topic-${topic.id}.mp4`);
       logger.info(`Rendering ${outPath} ...`);
-      const r = run(process.execPath, [HF_CLI, 'render', '-o', outPath, '--quality', 'looks', '--skill', 'hyperframes'], { cwd: projectDir });
+      const quality = getArgValue('--quality') || process.env.HF_QUALITY || 'looks';
+      const r = run(process.execPath, [HF_CLI, 'render', '-o', outPath, '--quality', quality, '--skill', 'hyperframes'], { cwd: projectDir });
       if (r.status !== 0 || !fs.existsSync(outPath)) {
         throw new Error(`HyperFrames render failed for topic #${topic.id}: ${(r.stderr || r.stdout || '').slice(-600)}`);
       }
@@ -226,13 +263,17 @@ async function main() {
       // Cover thumbnail: a clean frame from the hook act.
       let coverPath = null;
       const coverCandidate = outPath.replace(/\.mp4$/, '-cover.jpg');
-      const ffmpeg = process.env.FFMPEG_PATH || path.join(require('os').homedir(), '.local', 'bin', 'ffmpeg');
+      const localFfmpeg = path.join(require('os').homedir(), '.local', 'bin', 'ffmpeg');
+      const ffmpeg = process.env.FFMPEG_PATH
+        || (fs.existsSync(localFfmpeg) ? localFfmpeg : 'ffmpeg');
       const cover = run(ffmpeg, ['-y', '-loglevel', 'error', '-ss', '2.2', '-i', outPath, '-frames:v', '1', coverCandidate]);
       if (cover.status === 0 && fs.existsSync(coverCandidate)) coverPath = coverCandidate;
 
       if (!hasFlag('--no-voice') && !voiceoverPath && !hasFlag('--allow-silent')) {
-        logger.error(`No voiceover for topic #${topic.id} (TTS quota/error); not queueing a silent reel. Use --allow-silent to override.`);
-        continue;
+        // Retrying another topic cannot fix an exhausted TTS quota: stop the run.
+        const err = new Error(`No voiceover for topic #${topic.id} (TTS quota/error); use --allow-silent to override.`);
+        err.fatal = true;
+        throw err;
       }
 
       const manifest = {
@@ -248,8 +289,22 @@ async function main() {
       };
       const manifestPath = outPath.replace(/\.mp4$/, '.json');
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-      results.push({ video: outPath, manifest: manifestPath, cover: coverPath });
-      logger.info(`Rendered topic #${topic.id} -> ${outPath}`);
+        results.push({ video: outPath, manifest: manifestPath, cover: coverPath });
+        logger.info(`Rendered topic #${topic.id} -> ${outPath}`);
+      } catch (topicErr) {
+        if (topicErr.fatal) throw topicErr;
+        logger.error(`Topic #${topic.id} skipped: ${topicErr.message}`);
+        if (/usable fact line/i.test(topicErr.message || '')) {
+          // Retire topics that cannot supply three verified facts, so they never
+          // block the daily render again.
+          try {
+            setTopicApproval(topic.id, false);
+            logger.warn(`Topic #${topic.id} ("${topic.title}") unapproved: not enough verified facts.`);
+          } catch (retireErr) {
+            logger.warn(`Could not unapprove topic #${topic.id}: ${retireErr.message}`);
+          }
+        }
+      }
     }
 
     if (push && results.length) {

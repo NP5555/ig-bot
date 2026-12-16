@@ -1,5 +1,6 @@
 const logger = require('./logger');
 const { countWords } = require('./copywriter');
+const { namesRealPerson, splitSentences } = require('./topics');
 
 // Reel copy is not a carousel: no strict A2 word bands and no filler phrases.
 // Each act carries one distinct, source-verified sentence.
@@ -11,18 +12,25 @@ const DEFAULT_TEXT_MODELS = [
 
 const CLOSE_TEXT = 'Follow for tomorrow\'s story.';
 
-function sentencesOf(text) {
-  return String(text || '')
-    .replace(/\s+/g, ' ')
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
+const DANGLING_TAIL = /(?:^|\s)(?:as|in|on|at|by|for|with|from|to|into|of|the|a|an|and|or|but|that|which|while|when|after|before|during|part|including|such)\s*$/i;
 
 function trimToWords(text, max) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
-  if (words.length <= max) return words.join(' ');
-  const cut = words.slice(0, max).join(' ').replace(/[,;:]+$/, '');
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length <= max) return clean;
+
+  // Preferred cut: the last clause boundary that leaves a usable length.
+  const head = words.slice(0, max + 1).join(' ');
+  const commaIdx = Math.max(head.lastIndexOf(','), head.lastIndexOf(';'), head.lastIndexOf(':'));
+  if (commaIdx > 0) {
+    const candidate = head.slice(0, commaIdx).trim().replace(/[,;:\s]+$/, '');
+    if (candidate.split(/\s+/).length >= Math.floor(max * 0.5)) return `${candidate}.`;
+  }
+
+  // Otherwise cut on a word boundary and strip a dangling connector tail.
+  let cut = words.slice(0, max).join(' ');
+  while (DANGLING_TAIL.test(cut)) cut = cut.replace(DANGLING_TAIL, '');
+  cut = cut.replace(/[,;:]+$/, '').trim();
   return `${cut}.`;
 }
 
@@ -31,24 +39,61 @@ function eventPhrase(title) {
   return phrase.split(/\s+/).slice(0, 5).join(' ');
 }
 
-function pickFacts(topic, n = 3) {
-  const source = `${topic.extract || ''} ${topic.summary || ''}`.trim();
+// Split a long sentence at a natural clause boundary so a single dense fact can
+// still fill two acts without repeating the same line.
+function splitClauses(sentence) {
+  const match = String(sentence || '').match(
+    /^(.{30,}?)(?:,\s*(?:and|but|while|although|which|when|after|before)\s+|;\s+|\s-\s)(.{30,})$/
+  );
+  if (!match) return null;
+  const first = `${match[1].trim().replace(/[,;:\s]+$/, '')}.`;
+  const tail = match[2].trim().replace(/^[,;:\s]+/, '');
+  if (!tail) return null;
+  const second = /[.!?]$/.test(tail) ? tail : `${tail}.`;
+  return [first, second.charAt(0).toUpperCase() + second.slice(1)];
+}
+
+function factCandidates(topic) {
   const keyFacts = Array.isArray(topic.keyFacts) ? topic.keyFacts : [];
-  const pool = [...keyFacts, ...sentencesOf(source)];
+  const pool = [
+    ...keyFacts,
+    ...splitSentences(topic.extract || ''),
+    ...splitSentences(topic.summary || ''),
+  ];
   const seen = new Set();
-  const facts = [];
+  const out = [];
   for (const raw of pool) {
-    const s = String(raw || '').replace(/\s+/g, ' ').trim();
-    if (s.length < 30 || s.length > 400) continue;
-    if (/[()[\]{}]/.test(s)) continue;
-    if (/^(may refer to|see also|for other uses)/i.test(s)) continue;
-    const key = s.toLowerCase().slice(0, 60);
+    const sentence = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (sentence.length < 25 || sentence.length > 300) continue;
+    if (/[()[\]{}]/.test(sentence)) continue;
+    if (/^(may refer to|see also|for other uses)/i.test(sentence)) continue;
+    if (namesRealPerson(sentence, topic.title)) continue;
+    const key = sentence.toLowerCase().slice(0, 50);
     if (seen.has(key)) continue;
     seen.add(key);
-    facts.push(trimToWords(s, 22));
-    if (facts.length >= n) break;
+    out.push(sentence);
   }
-  return facts;
+  return out;
+}
+
+function pickFacts(topic, n = 3) {
+  const candidates = factCandidates(topic);
+  const facts = candidates.slice(0, n);
+  if (facts.length >= n) return facts.map((s) => trimToWords(s, 22));
+
+  // Not enough distinct sentences: split the longest ones into two clauses.
+  for (const sentence of candidates) {
+    if (facts.length >= n) break;
+    const parts = splitClauses(sentence);
+    if (!parts) continue;
+    for (const part of parts) {
+      if (facts.length >= n) break;
+      if (part.length < 25 || namesRealPerson(part, topic.title)) continue;
+      if (facts.some((f) => f.toLowerCase().slice(0, 40) === part.toLowerCase().slice(0, 40))) continue;
+      facts.push(part);
+    }
+  }
+  return facts.map((s) => trimToWords(s, 22));
 }
 
 function buildHook(topic, facts) {
@@ -56,10 +101,9 @@ function buildHook(topic, facts) {
   const first = facts[0] || '';
   const year = (first.match(/\b\d{4}\b/) || [])[0];
   const hooks = [
-    `The part of ${event} your textbook skipped.`,
-    `${event} did something nobody expected.`,
-    year ? `In ${year}, ${event} changed course.` : `What really happened with ${event}?`,
-    `Can you guess how ${event} ended?`,
+    `What actually happened with ${event}?`,
+    `${event}: the part most people miss.`,
+    `How did ${event} really end?`,
   ];
   return hooks[(Number(topic.id) || 0) % hooks.length];
 }
@@ -67,13 +111,23 @@ function buildHook(topic, facts) {
 function sourceCopy(topic) {
   const facts = pickFacts(topic, 3);
   const event = eventPhrase(topic.title);
-  const slides = [
+  const bodies = [
     buildHook(topic, facts),
-    facts[0] || `${event} left a mark on history.`,
-    facts[1] || facts[0] || `${event} is remembered for a reason.`,
-    facts[2] || facts[1] || facts[0] || `${event} still matters today.`,
+    facts[0],
+    facts[1],
+    facts[2],
     CLOSE_TEXT,
-  ].map((body, i) => ({
+  ];
+  const missing = bodies.slice(1, 4).filter((b) => !b).length;
+  if (missing) {
+    // Never pad with a repeated line: a reel with fewer than three verified
+    // facts is not worth posting, and the renderer will pick another topic.
+    throw new Error(`Topic #${topic.id} has only ${facts.length} usable fact line(s); needs 3. Enrich its extract.`);
+  }
+  const slides = bodies
+    .map((body, i) => body || '')
+    .filter(Boolean)
+    .map((body, i) => ({
     slideIndex: i,
     label: ['HOOK', 'CONTEXT', 'SURPRISE', 'IMPACT', 'FOLLOW'][i],
     heading: '',

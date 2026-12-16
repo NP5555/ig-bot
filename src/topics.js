@@ -89,6 +89,15 @@ function pickNextTopic({ topicId = null, requireApproved = true, allowPosted = f
   return { topic: finalPool[0], data };
 }
 
+function setTopicApproval(topicId, approved) {
+  const data = loadTopicsFile();
+  const topic = data.topics.find((t) => Number(t.id) === Number(topicId));
+  if (!topic) throw new Error(`Topic id ${topicId} not found in topics.json`);
+  topic.approved = Boolean(approved);
+  saveTopicsFile(data);
+  return topic;
+}
+
 function markTopicPosted(topicId, postedDate, mediaId = null) {
   const data = loadTopicsFile();
   const idx = data.topics.findIndex((t) => Number(t.id) === Number(topicId));
@@ -131,14 +140,104 @@ function splitSummaryIntoFacts(summary) {
   return trimmed;
 }
 
+const PERSON_NAME_PATTERN = new RegExp(
+  [
+    // role noun followed by a capitalised name: "astronaut Ken Mattingly"
+    '\\b(?:astronaut|cosmonaut|physicist|engineer|astronomer|scientist|researcher|professor|commander|captain|colonel|general|admiral|president|governor|king|queen|emperor|mathematician|biologist|chemist|pilot|inventor|explorer|author|writer|painter|architect|director|founder)\\b\\.?\\s+[A-Z][a-z]+',
+    // attribution: "discovered by Robert Weryk"
+    '\\b(?:by|from|with|under|named after|led by|replacement for)\\s+[A-Z][a-z]{2,}\\s+[A-Z][a-z]{2,}\\b',
+    // honorifics: "Sir Walter Raleigh"
+    '\\b(?:Sir|Lord|Dame|Dr\\.|Mr\\.|Mrs\\.|Ms\\.)\\s+[A-Z][a-z]+',
+  ].join('|')
+);
+
+// Proper nouns that are places, organisations or programme names, not people.
+// A name is only treated as a person when two capitalised words sit together
+// and neither is accounted for here (or in the topic title).
+const SAFE_PROPER_NOUNS = new Set(`
+Earth Moon Lunar Solar Sun Mars Jupiter Saturn Venus Mercury Neptune Uranus Pluto
+Orbiter Lander Module Command Service Mission Capsule Probe Rover Telescope
+Rocket Shuttle Station Satellite Payload Crew
+Atlantic Pacific Indian Arctic Southern Ocean Sea Gulf Bay Strait Channel
+North South East West Central Upper Lower Great Greater New Old
+United States America American Britain British England English Scotland
+Ireland Irish Wales France French Germany German Japan Japanese China
+Chinese Russia Russian Soviet Union Europe European Asia Asian Africa
+African India Pakistan Pakistani Lahore Karachi Islamabad Punjab Sindh
+Balochistan Kashmir Bengal Mughal Ottoman Arab Persia Persian Afghan Himalaya
+Karakoram Indus Nile Amazon Sahara Gobi Siberia Antarctica Australia Canada
+Mexico Brazil Spain Spanish Italy Italian Greece Greek Rome Roman Egypt
+Turkey Turkish Iran Iraq Syria Israel Saudi Arabia Bangladesh Nepal
+World War Century Age Era Period Project Program Agency
+National International Federal Royal Imperial
+Apollo Voyager Pioneer Gemini Surveyor Mariner Sputnik Soyuz Artemis
+NASA ESA Roscosmos SpaceX Boeing Airbus Navy Army Force Guard
+University Institute College Academy Society Museum Library Observatory
+Laboratory Corporation Company Group Foundation Trust
+Council Committee Congress Parliament Senate Court Government Ministry
+Department Service Center Centre Field Park Island Islands Point Cape
+Mount Lake River Valley Plateau Desert Coast Border Route Road Bridge
+Tower Castle Palace Fort Temple Church Cathedral Mosque
+January February March April May June July August September October November December
+Internet Twitter Facebook YouTube Wikipedia Wikimedia Google Microsoft Apple IBM
+Linux Windows Android Chrome Manhattan Angeles
+`.split(/\s+/).map((w) => w.toLowerCase()).filter(Boolean));
+
+const ABBREVIATIONS = [/\bU\.S\./g, /\bU\.K\./g, /\bU\.N\./g, /\bMr\./g, /\bMrs\./g, /\bDr\./g, /\bSt\./g, /\bNo\./g, /\betc\./g, /\bvs\./g];
+
+/**
+ * Split prose into sentences without breaking on "U.S." and friends.
+ */
+function splitSentences(text) {
+  let clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const saved = [];
+  for (const re of ABBREVIATIONS) {
+    clean = clean.replace(re, (match) => {
+      const token = `\u0001${saved.length}\u0001`;
+      saved.push(match);
+      return token;
+    });
+  }
+  const parts = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  return parts
+    .map((part) => part.replace(/\u0001(\d+)\u0001/g, (_, i) => saved[Number(i)]).trim())
+    .filter(Boolean);
+}
+
+/**
+ * Brand rule: no real people named on screen or in voiceover. Facts that name
+ * someone are dropped rather than rewritten.
+ */
+function namesRealPerson(sentence, topicTitle = '') {
+  const text = String(sentence || '');
+  if (PERSON_NAME_PATTERN.test(text)) return true;
+  const titleWords = new Set(
+    String(topicTitle || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+  );
+  const isKnown = (word) => {
+    const lower = word.toLowerCase();
+    return SAFE_PROPER_NOUNS.has(lower) || titleWords.has(lower);
+  };
+  const words = text.split(/\s+/);
+  for (let i = 0; i < words.length - 1; i++) {
+    const a = words[i].replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+    const b = words[i + 1].replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+    if (!a || !b) continue;
+    if (!/^[A-Z][a-z]{2,}$/.test(a) || !/^[A-Z][a-z]{2,}$/.test(b)) continue;
+    // Two capitalised words together, neither recognised: treat as a full name.
+    if (!isKnown(a) && !isKnown(b)) return true;
+  }
+  return false;
+}
+
 /**
  * Pull up to `max` clean, self-contained factual sentences from a Wikipedia
  * extract so future topics carry more usable information than a one-line summary.
  */
-function extractKeyFacts(extract, max = 5) {
-  const clean = String(extract || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
-  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+function extractKeyFacts(extract, max = 5, topicTitle = '') {
+  const sentences = splitSentences(extract);
+  if (!sentences.length) return [];
   const facts = [];
   for (const raw of sentences) {
     const sentence = raw.trim().replace(/\s+/g, ' ');
@@ -146,6 +245,7 @@ function extractKeyFacts(extract, max = 5) {
     if (/[()[\]{}]/.test(sentence)) continue;
     if (/^(may refer to|see also|for other uses)/i.test(sentence)) continue;
     if (/\b(is|was) an? (politician|actor|actress|singer|footballer|cricketer|president|prime minister)\b/i.test(sentence)) continue;
+    if (namesRealPerson(sentence, topicTitle)) continue;
     facts.push(sentence);
     if (facts.length >= max) break;
   }
@@ -497,9 +597,12 @@ module.exports = {
   loadTopicsFile,
   saveTopicsFile,
   pickNextTopic,
+  setTopicApproval,
   markTopicPosted,
   splitSummaryIntoFacts,
   extractKeyFacts,
+  namesRealPerson,
+  splitSentences,
   buildTopicSlides,
   buildSlideSvg,
   buildReelCaptionSvg,

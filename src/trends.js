@@ -8,7 +8,7 @@ const { sendTelegram } = require('./notify');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const SUGGESTIONS_PATH = path.join(ROOT_DIR, 'data', 'suggestions.json');
 const REQUEST_TIMEOUT_MS = 15000;
-const MAX_AGE_YEARS = 25;
+const MAX_AGE_YEARS = 3;
 const DEFAULT_USER_AGENT = 'ig-bot/1.0 (ig-bot@khwabgallery.pk)';
 
 const SENSITIVE_PATTERN = /\b(election|protest|scandal|ceasefire|hostage|assassination|shooting|massacre|terror attack|killed|dies|death of|ongoing war|live updates)\b/i;
@@ -17,6 +17,9 @@ const STORY_RICH_PATTERN = /\b(battle|siege|conquest|empire|dynasty|revolution|d
 const DRY_PATTERN = /\b(amendment|ordinance|regulation|census|electoral|constituency|bylaw|statute|administrative|district|municipality|road|railway station|postal)\b/i;
 const PAKISTAN_PATTERN = /\b(pakistan|lahore|karachi|islamabad|mughal|subcontinent|indus|baloch|sindh|punjab|muslim|islamic|ottoman|arab|persia|afghan|kashmir|bengal)\b/i;
 const SCIENCE_PATTERN = /\b(science|scientist|discovery|invent|physics|chemistry|astronom|mathematic|technology|space|medicine|gravity|vaccine)\b/i;
+const TECH_SPACE_PATTERN = /\b(spacecraft|satellite|probe|rover|telescope|rocket|orbit|lunar|mars|jupiter|saturn|asteroid|comet|black hole|supernova|cosmic|radiation|nuclear|reactor|computer|algorithm|internet|cipher|encryption|signal|radar|sonar|submarine|aircraft|flight|aviation|laboratory|experiment|engineer|prototype|patent|semiconductor|laser|quantum|dna|genome|virus|bacteria|vaccine|antibiotic|deep sea|trench|volcano|earthquake|meteor|glacier)\b/i;
+const MYSTERY_PATTERN = /\b(unsolved|mystery|disappear|vanish|abandon|unexplained|conspiracy|hoax|riddle|cipher|code|encrypted|anonymous|ghost|phantom|legend|anomaly|strange|bizarre|unidentified|unknown|debris|wreck|remains|missing)\b/i;
+const MODERN_PATTERN = /\b(19[0-9]{2}|20[0-2][0-9])\b/;
 
 function httpJson(url, headers = {}) {
   return fetch(url, {
@@ -55,8 +58,9 @@ function yesterday(date) {
 
 function suggestCategory(title, text) {
   const combined = `${title} ${text || ''}`;
+  if (MYSTERY_PATTERN.test(combined)) return 'Modern Mysteries';
   if (PAKISTAN_PATTERN.test(combined)) return 'Pakistan & Subcontinent';
-  if (SCIENCE_PATTERN.test(combined)) return 'Science & Discovery';
+  if (TECH_SPACE_PATTERN.test(combined) || SCIENCE_PATTERN.test(combined)) return 'Tech & Space';
   return 'World History';
 }
 
@@ -154,8 +158,9 @@ async function fetchSummary(title, config) {
 }
 
 function isAmbiguous(summary) {
-  return /may refer to|disambiguation|is a (?:202[0-9]|201[0-9])|\b(202[0-9]|201[0-9])\b/i.test(summary.extract)
-    || /^(?:is|was) a (?:politician|actor|singer|footballer|cricketer|president|prime minister)/i.test(summary.description);
+  const extract = String(summary.extract || '');
+  return /may refer to|disambiguation/i.test(extract.slice(0, 200))
+    || /^(?:is|was) a (?:politician|actor|actress|singer|footballer|cricketer|president|prime minister)/i.test(summary.description || '');
 }
 
 function isLivingPerson(summary) {
@@ -250,6 +255,25 @@ async function runTrends() {
       candidate.score -= 1;
       candidate.reasons.push('dry-topic');
     }
+    // Channel direction: modern mysteries, technology and space. Pre-modern
+    // topics are still allowed but must out-score a modern one to win.
+    if (TECH_SPACE_PATTERN.test(storyText)) {
+      candidate.score += 2;
+      candidate.reasons.push('tech-space');
+    }
+    if (MYSTERY_PATTERN.test(storyText)) {
+      candidate.score += 2;
+      candidate.reasons.push('mystery');
+    }
+    const eraYear = Number(candidate.year) || Number((storyText.match(MODERN_PATTERN) || [])[0]) || null;
+    candidate.eraYear = eraYear;
+    if (eraYear && eraYear >= 1800) {
+      candidate.score += 3;
+      candidate.reasons.push('modern-era');
+    } else if (eraYear && eraYear < 1600) {
+      candidate.score -= 3;
+      candidate.reasons.push('pre-modern');
+    }
     if (PAKISTAN_PATTERN.test(storyText)) {
       // REELS_PLAYBOOK: lead niche is South Asia / the Muslim world.
       candidate.score += 3;
@@ -273,7 +297,7 @@ async function runTrends() {
         shortlist.push({ ...candidate, summary, needsReview: true });
         continue;
       }
-      if (/\b(202[0-9]|201[0-9])\b/.test(summary.extract) && !HISTORICAL_MARKER.test(candidate.title)) continue;
+      if (candidate.eraYear && candidate.eraYear >= now.getUTCFullYear() - 1) continue;
       shortlist.push({ ...candidate, summary, needsReview: false });
     } catch (err) {
       logger.warn(`Summary lookup failed for "${candidate.title}": ${err.message}`);

@@ -68,6 +68,7 @@ async function main() {
 
     const videoName = path.basename(manifest.videoPath || manifestName.replace(/\.json$/, '.mp4'));
     const videoPath = path.join(QUEUE_DIR, videoName);
+    const coverPath = manifest.coverPath ? path.join(QUEUE_DIR, path.basename(manifest.coverPath)) : null;
     if (!fs.existsSync(videoPath)) {
       logger.warn(`Video missing for ${manifestName}; skipping.`);
       continue;
@@ -91,7 +92,6 @@ async function main() {
         publicId: `${today}-topic-${manifest.topicId}-hf`,
       });
       let coverUrl;
-      const coverPath = manifest.coverPath ? path.join(QUEUE_DIR, path.basename(manifest.coverPath)) : null;
       if (coverPath && fs.existsSync(coverPath)) {
         coverUrl = await uploadImage(fs.readFileSync(coverPath), config, {
           publicId: `${today}-topic-${manifest.topicId}-cover`,
