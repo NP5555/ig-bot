@@ -60,12 +60,23 @@ in headless Chrome, then encoded with ffmpeg. CLI: `npx hyperframes …` (skill 
   - Act 5 is the end card: star motif, series name, "Follow for tomorrow's story.", `@khwabgallery.pk`.
   - Music (`assets/music.mp3`, from Jamendo) and voiceover (`assets/voiceover.mp3`) are `<audio>`
     clips; music ducks to 0.22 volume when a voice is present.
-- `src/voiceover.js#buildVoiceoverTrack` generates speech with **Deepgram Aura-2** through
-  Cloudflare Workers AI (`@cf/deepgram/aura-2-en`), normalises the text for speech, measures each
-  line with ffprobe, places lines sequentially (no overlap; the closing CTA is pinned so it always
-  finishes), and assembles one 30 s track with ffmpeg.
+- **Visuals are code-drawn by default** (`sceneFor` in `src/hfReel.js`): seeded animated SVG
+  scenes per category — starfield + orbit for space/science, circuit grid for tech, sonar rings
+  for mysteries, arches/dunes for heritage. No image API is called, so a render costs zero
+  Workers AI neurons and can be retried freely. `--artwork` (or `REEL_ARTWORK=true`) restores the
+  five Cloudflare FLUX backgrounds; `--no-artwork` always forces scenes.
+- **Copy is source-driven by default** (`sourceCopy` in `src/reelCopy.js`): three verified facts
+  from the Wikipedia extract plus a hook and the CTA. `--ai-copy` (or `REEL_AI_COPY=true`) opts
+  back into the Cloudflare text models, which still fall back to `sourceCopy` on failure.
+- `src/voiceover.js#buildVoiceoverTrack` speaks with **local Piper** on the VPS
+  (`/home/ubuntu/piper/piper`, model `en_US-ryan-high.onnx`, `PIPER_BIN`/`PIPER_MODEL` override;
+  `REEL_TTS=cloudflare` forces the old path). Cloudflare **Deepgram Aura-2**
+  (`@cf/deepgram/aura-2-en`) is the fallback when Piper is missing or a line fails. Text is
+  normalised for speech, each line is measured with ffprobe, placed sequentially (no overlap; the
+  closing CTA is pinned so it always finishes), and assembled into one 30 s track with ffmpeg.
 - `scripts/render-hf-reels.js` is the local renderer:
-  - `--count=N` (default 2), `--topic-id=N`, `--push`, `--sync`, `--no-voice`.
+  - `--count=N` (default `TOPICS_PER_DAY`), `--topic-id=N`, `--push`, `--sync`, `--no-voice`,
+    `--quality=draft|looks`, `--artwork`, `--ai-copy`, `--allow-silent`.
   - With `--sync`/`--push` it pulls `topics.json` + `data/state.json` from the VPS into `data/vps/`
     so it picks topics that are really unposted.
   - For each topic: generate copy + caption, build the project under `hf-work/topic-N/`,
@@ -185,7 +196,7 @@ src/copywriter.js        verified 5-slide copy via CF text models + source templ
 src/captions.js          caption builder (max 5 hashtags, humanize, lint)
 src/textPolish.js        humanizer + caption lint + hook score
 src/hfReel.js            HyperFrames project generator (5 acts, motifs, captions)
-src/voiceover.js         Deepgram Aura TTS + timed voiceover track
+src/voiceover.js         Piper local TTS (Cloudflare Aura fallback) + timed voiceover track
 src/reel.js              legacy ffmpeg slideshow reel renderer
 src/instagram.js         Graph API publishing (carousel + Reels) + token refresh
 src/storage.js           Cloudinary image/video upload
