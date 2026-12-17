@@ -12,6 +12,10 @@ const DEFAULT_TEXT_MODELS = [
 
 const CLOSE_TEXT = 'Follow for tomorrow\'s story.';
 
+// A fact line must fit a 6 s act: at local TTS speed, 18 words is about the
+// most that still fits after the allowed 1.6x speed-up.
+const MAX_FACT_WORDS = Number(process.env.REEL_FACT_WORDS) || 18;
+
 const DANGLING_TAIL = /(?:^|\s)(?:as|in|on|at|by|for|with|from|to|into|of|the|a|an|and|or|but|that|which|while|when|after|before|during|part|including|such)\s*$/i;
 // Incomplete trailing phrases left by a hard cut, e.g. "as part of the Soviet".
 const INCOMPLETE_PHRASE = /\s(?:as\s+part\s+of|part\s+of|one\s+of|a\s+series\s+of|such\s+as)(?:\s+the)?\s+[A-Za-z-]*$/i;
@@ -70,6 +74,10 @@ function factCandidates(topic) {
     if (sentence.length < 25 || sentence.length > 300) continue;
     if (/[()[\]{}]/.test(sentence)) continue;
     if (/^(may refer to|see also|for other uses)/i.test(sentence)) continue;
+    // Fragments left by splitting on abbreviations ("No.1," / "E-2A No.1"):
+    // a spoken fact must start with a real word, not a stray number or tail.
+    if (/^[\s\d.,;:/)\-]/.test(sentence)) continue;
+    if (/^[a-z]/.test(sentence)) continue;
     if (namesRealPerson(sentence, topic.title)) continue;
     const key = sentence.toLowerCase().slice(0, 50);
     if (seen.has(key)) continue;
@@ -81,22 +89,42 @@ function factCandidates(topic) {
 
 function pickFacts(topic, n = 3) {
   const candidates = factCandidates(topic);
-  const facts = candidates.slice(0, n);
-  if (facts.length >= n) return facts.map((s) => trimToWords(s, 24));
+  const seen = new Set();
+  const facts = [];
+  const push = (line) => {
+    const clean = String(line || '').replace(/\s+/g, ' ').trim();
+    if (clean.length < 25) return;
+    if (namesRealPerson(clean, topic.title)) return;
+    const key = clean.toLowerCase().slice(0, 40);
+    if (seen.has(key)) return;
+    seen.add(key);
+    facts.push(clean);
+  };
 
-  // Not enough distinct sentences: split the longest ones into two clauses.
+  // 1. Prefer sentences that are already short enough to speak in full: no
+  //    trimming means no half-finished line in the voiceover.
   for (const sentence of candidates) {
-    if (facts.length >= n) break;
-    const parts = splitClauses(sentence);
-    if (!parts) continue;
-    for (const part of parts) {
-      if (facts.length >= n) break;
-      if (part.length < 25 || namesRealPerson(part, topic.title)) continue;
-      if (facts.some((f) => f.toLowerCase().slice(0, 40) === part.toLowerCase().slice(0, 40))) continue;
-      facts.push(part);
+    if (countWords(sentence) <= MAX_FACT_WORDS) push(sentence);
+  }
+
+  // 2. Split dense sentences at a clause boundary: both halves stay complete.
+  if (facts.length < n) {
+    for (const sentence of candidates) {
+      if (facts.length >= n + 2) break;
+      const parts = splitClauses(sentence);
+      if (!parts) continue;
+      for (const part of parts) {
+        if (countWords(part) <= MAX_FACT_WORDS + 4) push(part);
+      }
     }
   }
-  return facts.map((s) => trimToWords(s, 24));
+
+  // 3. Last resort: trim a long sentence, preferring its clause boundary.
+  if (facts.length < n) {
+    for (const sentence of candidates) push(trimToWords(sentence, MAX_FACT_WORDS));
+  }
+
+  return facts.slice(0, n).map((line) => trimToWords(line, MAX_FACT_WORDS));
 }
 
 function buildHook(topic, facts) {

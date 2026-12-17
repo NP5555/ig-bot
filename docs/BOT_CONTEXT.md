@@ -76,7 +76,11 @@ in headless Chrome, then encoded with ffmpeg. CLI: `npx hyperframes …` (skill 
   closing CTA is pinned so it always finishes), and assembled into one 30 s track with ffmpeg.
 - `scripts/render-hf-reels.js` is the local renderer:
   - `--count=N` (default `TOPICS_PER_DAY`), `--topic-id=N`, `--push`, `--sync`, `--no-voice`,
-    `--quality=draft|looks`, `--artwork`, `--ai-copy`, `--allow-silent`.
+    `--quality=draft|looks`, `--artwork`, `--ai-copy`, `--allow-silent`, `--local-topics`.
+  - A fully offline laptop test needs no VPS and no API keys:
+    `PIPER_BIN=/home/naeem/piper/piper PIPER_MODEL=/home/naeem/piper/voices/en_US-ryan-high.onnx \
+     node scripts/render-hf-reels.js --local-topics --topic-id=53 --quality=draft`
+    (no `--push`/`--sync`, so the VPS queue and state are untouched).
   - With `--sync`/`--push` it pulls `topics.json` + `data/state.json` from the VPS into `data/vps/`
     so it picks topics that are really unposted.
   - For each topic: generate copy + caption, build the project under `hf-work/topic-N/`,

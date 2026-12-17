@@ -147,7 +147,11 @@ async function main() {
 
   // On the VPS the live files are authoritative; the data/vps cache is only a
   // laptop-side mirror and goes stale (it shadowed newly seeded topics).
-  const topicsFile = IS_VPS ? null : readJsonIfExists(path.join(CACHE_DIR, 'topics.json'), null);
+  // --local-topics: render from this checkout's topics.json instead of the
+  // VPS mirror (used for offline look/feel tests on the laptop).
+  const topicsFile = (IS_VPS || hasFlag('--local-topics'))
+    ? null
+    : readJsonIfExists(path.join(CACHE_DIR, 'topics.json'), null);
   const state = readJsonIfExists(
     IS_VPS ? path.join(ROOT, 'data', 'state.json') : path.join(CACHE_DIR, 'state.json'),
     {}
