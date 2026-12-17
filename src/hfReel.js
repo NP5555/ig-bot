@@ -57,8 +57,23 @@ function splitCaption(text, maxWords = 10) {
     if (first && second) return [first, second];
   }
 
-  // Otherwise split on a word boundary, never starting the second line with
-  // punctuation and never duplicating the boundary word.
+  // Otherwise split on a word boundary near the middle, but never leave the
+  // first caption hanging on a connector ("... back to Earth for").
+  const CONNECTORS = new Set([
+    'for', 'the', 'a', 'an', 'and', 'or', 'but', 'of', 'to', 'in', 'on', 'at',
+    'by', 'with', 'from', 'as', 'into', 'that', 'which', 'its', 'their', 'his',
+    'her', 'our', 'your', 'my', 'than', 'then', 'when', 'while', 'before', 'after',
+  ]);
+  let best = -1;
+  let bestScore = Infinity;
+  for (let i = 2; i <= all.length - 2; i++) {
+    const prev = all[i - 1].replace(/[^A-Za-z'-]/g, '').toLowerCase();
+    if (CONNECTORS.has(prev)) continue;
+    if (/^[,;:.\u2014-]/.test(all[i])) continue;
+    const score = Math.abs(i - mid);
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  if (best > 0) return [all.slice(0, best).join(' '), all.slice(best).join(' ')];
   let split = Math.ceil(all.length / 2);
   while (split < all.length - 1 && /^[,;:.\u2014-]/.test(all[split])) split++;
   return [all.slice(0, split).join(' '), all.slice(split).join(' ')];
@@ -317,8 +332,8 @@ function mysteryScene(id, palette, rand) {
     </svg>`,
     css: sceneCss(id, palette),
     js: `
-    tl.fromTo(".${id}-scene .ring", { opacity: 0, scale: 0.86 }, { opacity: 0.5, scale: 1, duration: 1.2, stagger: 0.12, ease: "power2.out", transformOrigin: "540px 640px" }, 0.1);
-    tl.to(".${id}-scene .ring", { scale: 1.06, opacity: 0.28, duration: 5, ease: "sine.inOut", transformOrigin: "540px 640px", stagger: 0.08 }, 1.4);
+    tl.fromTo(".${id}-scene .ring", { opacity: 0, scale: 0.86 }, { opacity: 0.66, scale: 1, duration: 1.2, stagger: 0.12, ease: "power2.out", transformOrigin: "540px 640px" }, 0.1);
+    tl.to(".${id}-scene .ring", { scale: 1.06, opacity: 0.42, duration: 5, ease: "sine.inOut", transformOrigin: "540px 640px", stagger: 0.08 }, 1.4);
     tl.fromTo(".${id}-scene .particle", { opacity: 0, y: 40 }, { opacity: 0.5, y: -60, duration: 5.5, ease: "none", stagger: { each: 0.05, from: "random" } }, 0.2);`,
   };
 }
