@@ -9,6 +9,44 @@ const logger = require('./logger');
 
 const DEFAULT_VOICE = '@cf/deepgram/aura-2-en';
 
+// Local TTS: Piper runs on the VPS, so the voice no longer depends on a quota.
+const PIPER_BIN = process.env.PIPER_BIN || '/home/ubuntu/piper/piper';
+const PIPER_MODEL = process.env.PIPER_MODEL || '/home/ubuntu/piper/voices/en_US-ryan-high.onnx';
+
+function piperAvailable() {
+  return fs.existsSync(PIPER_BIN) && fs.existsSync(PIPER_MODEL);
+}
+
+/** Speak one line locally with Piper, writing a WAV to outPath. */
+function synthesizeWithPiper(text, outPath) {
+  const clean = normalizeForSpeech(text);
+  if (!clean) throw new Error('TTS text is empty');
+  const args = [
+    '--model', PIPER_MODEL,
+    '--output_file', outPath,
+    '--length_scale', String(Number(process.env.PIPER_LENGTH_SCALE) || 1),
+    '--sentence_silence', String(Number(process.env.PIPER_SENTENCE_SILENCE) || 0.15),
+  ];
+  const r = spawnSync(PIPER_BIN, args, {
+    input: `${clean}\n`,
+    encoding: 'utf8',
+    timeout: 240000,
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  if (r.error) throw new Error(`piper failed: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`piper exited ${r.status}: ${(r.stderr || '').slice(-300)}`);
+  if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 2000) {
+    throw new Error('piper produced no audio');
+  }
+  return outPath;
+}
+
+function ttsProvider(config = {}) {
+  const explicit = String(config.reelTts || process.env.REEL_TTS || '').toLowerCase();
+  if (explicit === 'piper' || explicit === 'cloudflare') return explicit;
+  return piperAvailable() ? 'piper' : 'cloudflare';
+}
+
 function ffprobeBin() {
   if (process.env.FFPROBE_PATH) return process.env.FFPROBE_PATH;
   const r = spawnSync('ffprobe', ['-version'], { encoding: 'utf8' });
@@ -84,12 +122,27 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-voice-'));
   const clips = [];
+  const provider = ttsProvider(config);
+  logger.info(`Voice provider: ${provider}${provider === 'piper' ? ` (${path.basename(PIPER_MODEL)})` : ''}`);
   try {
     let cursor = 0;
     for (let i = 0; i < usable.length; i++) {
-      const buf = await synthesizeLine(usable[i].text, config);
-      const p = path.join(tmpDir, `line-${i}.mp3`);
-      fs.writeFileSync(p, buf);
+      let p;
+      if (provider === 'piper') {
+        p = path.join(tmpDir, `line-${i}.wav`);
+        try {
+          synthesizeWithPiper(usable[i].text, p);
+        } catch (piperErr) {
+          logger.warn(`Piper failed (${piperErr.message}); falling back to Cloudflare TTS for this line.`);
+          const buf = await synthesizeLine(usable[i].text, config);
+          p = path.join(tmpDir, `line-${i}.mp3`);
+          fs.writeFileSync(p, buf);
+        }
+      } else {
+        const buf = await synthesizeLine(usable[i].text, config);
+        p = path.join(tmpDir, `line-${i}.mp3`);
+        fs.writeFileSync(p, buf);
+      }
       let dur = probeDuration(p);
       let linePath = p;
       // Long sentences are sped up (max 1.6x) instead of being cut, so every
@@ -98,6 +151,7 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
       if (dur > MAX_LINE_SEC) {
         const speed = Math.min(1.6, dur / MAX_LINE_SEC);
         const fastPath = path.join(tmpDir, `line-${i}-fast.mp3`);
+        // atempo keeps pitch; output is always mp3 regardless of the source.
         const fr = spawnSync(ffmpegBin(), ['-y', '-i', p, '-filter:a', `atempo=${speed.toFixed(3)}`, '-c:a', 'libmp3lame', '-b:a', '192k', fastPath], { encoding: 'utf8' });
         if (fr.status === 0 && fs.existsSync(fastPath)) {
           linePath = fastPath;
@@ -155,7 +209,12 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
 
 module.exports = {
   DEFAULT_VOICE,
+  PIPER_BIN,
+  PIPER_MODEL,
   normalizeForSpeech,
+  piperAvailable,
+  synthesizeWithPiper,
   synthesizeLine,
+  ttsProvider,
   buildVoiceoverTrack,
 };

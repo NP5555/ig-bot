@@ -201,6 +201,162 @@ function captionGroup(id, text, start, duration, accentWord) {
     </div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Code-drawn scenes: the artwork is generated from numbers, not from an image
+// API. Each category gets its own animated vocabulary, seeded by topic id so
+// two reels never look identical.
+// ---------------------------------------------------------------------------
+
+function scenePrng(seed) {
+  let state = (Number(seed) || 1) >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function sceneCss(id, palette) {
+  return `
+    .${id}-scene {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 54%, rgba(0,0,0,0.55) 68%, rgba(0,0,0,0) 84%);
+      mask-image: linear-gradient(180deg, #000 0%, #000 54%, rgba(0,0,0,0.55) 68%, rgba(0,0,0,0) 84%);
+    }
+    .${id}-scene .star { fill: #f4ecdc; }
+    .${id}-scene .orbit { fill: none; stroke: ${palette.soft}; stroke-width: 2; opacity: 0.75; }
+    .${id}-scene .planet { fill: none; stroke: ${palette.accent}; stroke-width: 2.5; opacity: 0.6; }
+    .${id}-scene .sat { fill: ${palette.accent}; }
+    .${id}-scene .comet { stroke: ${palette.accent}; stroke-width: 2; opacity: 0; }
+    .${id}-scene .grid { stroke: ${palette.soft}; stroke-width: 1; opacity: 0.16; }
+    .${id}-scene .node { fill: ${palette.accent}; opacity: 0.75; }
+    .${id}-scene .pulse { fill: ${palette.accent}; opacity: 0.5; }
+    .${id}-scene .hex { fill: none; stroke: ${palette.soft}; stroke-width: 2; opacity: 0.45; }
+    .${id}-scene .ring { fill: none; stroke: ${palette.soft}; stroke-width: 1.6; opacity: 0.5; }
+    .${id}-scene .particle { fill: ${palette.accent}; opacity: 0.5; }
+    .${id}-scene .dune { fill: none; stroke: ${palette.soft}; stroke-width: 1.6; opacity: 0.4; }
+    .${id}-scene .arch { fill: none; stroke: ${palette.accent}; stroke-width: 2.4; opacity: 0.55; }
+  `;
+}
+
+function spaceScene(id, palette, rand) {
+  const stars = Array.from({ length: 54 }, () => {
+    const x = (40 + rand() * 1000).toFixed(0);
+    const y = (60 + rand() * 860).toFixed(0);
+    const r = (0.8 + rand() * 1.9).toFixed(1);
+    const o = (0.25 + rand() * 0.65).toFixed(2);
+    return `<circle class="star" cx="${x}" cy="${y}" r="${r}" opacity="${o}" />`;
+  }).join('');
+
+  return {
+    html: `<svg class="${id}-scene" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-layout-ignore>
+      <g>${stars}</g>
+      <ellipse class="orbit" id="${id}-orbit" cx="540" cy="700" rx="420" ry="148" transform="rotate(-14 540 700)" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+      <circle class="planet" id="${id}-planet" cx="540" cy="700" r="132" />
+      <circle class="sat" id="${id}-sat" cx="946" cy="600" r="9" />
+      <line class="comet" id="${id}-comet" x1="0" y1="0" x2="190" y2="96" />
+    </svg>`,
+    css: sceneCss(id, palette),
+    js: `
+    tl.fromTo(".${id}-scene .star", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 1.1, stagger: { each: 0.012, from: "random" }, ease: "power1.out", transformOrigin: "50% 50%" }, 0.05);
+    tl.fromTo("#${id}-orbit", { strokeDashoffset: 100 }, { strokeDashoffset: 0, duration: 1.6, ease: "power2.inOut" }, 0.15);
+    tl.fromTo("#${id}-planet", { opacity: 0, scale: 0.82 }, { opacity: 0.6, scale: 1, duration: 1.2, ease: "power2.out", transformOrigin: "540px 700px" }, 0.35);
+    tl.fromTo("#${id}-sat", { opacity: 0, x: -400, y: 30 }, { opacity: 1, x: 400, y: -30, duration: 6, ease: "none" }, 0.5);
+    tl.fromTo("#${id}-comet", { opacity: 0, x: -260, y: -120 }, { opacity: 0.9, x: 1180, y: 420, duration: 1.5, ease: "power2.in" }, 1.4);
+    tl.to("#${id}-comet", { opacity: 0, duration: 0.3 }, 2.75);`,
+  };
+}
+
+function techScene(id, palette, rand) {
+  const verticals = [140, 280, 420, 540, 660, 800, 940]
+    .map((x) => `<line class="grid" x1="${x}" y1="120" x2="${x}" y2="1040" />`).join('');
+  const horizontals = [200, 340, 480, 620, 760, 900, 1040]
+    .map((y) => `<line class="grid" x1="80" y1="${y}" x2="1000" y2="${y}" />`).join('');
+  const nodes = Array.from({ length: 16 }, () => {
+    const x = [140, 280, 420, 540, 660, 800, 940][Math.floor(rand() * 7)];
+    const y = [200, 340, 480, 620, 760, 900, 1040][Math.floor(rand() * 7)];
+    return `<circle class="node" cx="${x}" cy="${y}" r="${(2.5 + rand() * 2.5).toFixed(1)}" />`;
+  }).join('');
+  const pulses = Array.from({ length: 5 }, (_, i) => {
+    const y = [200, 340, 480, 620, 760][i];
+    return `<rect class="pulse" id="${id}-pulse${i}" x="80" y="${y - 1.5}" width="120" height="3" />`;
+  }).join('');
+
+  return {
+    html: `<svg class="${id}-scene" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-layout-ignore>
+      <g>${verticals}${horizontals}${nodes}</g>
+      ${pulses}
+      <path class="hex" id="${id}-hex" d="M 540 430 L 700 522 L 700 706 L 540 798 L 380 706 L 380 522 Z" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+    </svg>`,
+    css: sceneCss(id, palette),
+    js: `
+    tl.fromTo(".${id}-scene .grid", { opacity: 0 }, { opacity: 0.16, duration: 1, stagger: 0.03, ease: "power1.out" }, 0.05);
+    tl.fromTo(".${id}-scene .node", { opacity: 0, scale: 0 }, { opacity: 0.75, scale: 1, duration: 0.5, stagger: 0.04, ease: "back.out(2)", transformOrigin: "50% 50%" }, 0.3);
+    tl.fromTo("#${id}-hex", { strokeDashoffset: 100, rotate: -30 }, { strokeDashoffset: 0, rotate: 0, duration: 1.4, ease: "power2.inOut", transformOrigin: "540px 614px" }, 0.4);
+    tl.to("#${id}-hex", { rotate: 12, duration: 4.5, ease: "none", transformOrigin: "540px 614px" }, 1.8);
+    ${[0, 1, 2, 3, 4].map((i) => `tl.fromTo("#${id}-pulse${i}", { x: -160, opacity: 0 }, { x: 900, opacity: 0.55, duration: 1.6, ease: "none" }, ${(0.6 + i * 0.7).toFixed(1)});`).join('\n    ')}`,
+  };
+}
+
+function mysteryScene(id, palette, rand) {
+  const rings = [130, 205, 280, 355, 430]
+    .map((r, i) => `<circle class="ring" id="${id}-ring${i}" cx="540" cy="640" r="${r}" pathLength="100" stroke-dasharray="${(i % 2 ? '3 7' : '100')}" stroke-dashoffset="${i % 2 ? 0 : 100}" />`)
+    .join('');
+  const particles = Array.from({ length: 26 }, () => {
+    const x = (100 + rand() * 880).toFixed(0);
+    const y = (240 + rand() * 780).toFixed(0);
+    const r = (1 + rand() * 2.2).toFixed(1);
+    return `<circle class="particle" cx="${x}" cy="${y}" r="${r}" />`;
+  }).join('');
+
+  return {
+    html: `<svg class="${id}-scene" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-layout-ignore>
+      ${rings}
+      <g>${particles}</g>
+    </svg>`,
+    css: sceneCss(id, palette),
+    js: `
+    tl.fromTo(".${id}-scene .ring", { opacity: 0, scale: 0.86 }, { opacity: 0.5, scale: 1, duration: 1.2, stagger: 0.12, ease: "power2.out", transformOrigin: "540px 640px" }, 0.1);
+    tl.to(".${id}-scene .ring", { scale: 1.06, opacity: 0.28, duration: 5, ease: "sine.inOut", transformOrigin: "540px 640px", stagger: 0.08 }, 1.4);
+    tl.fromTo(".${id}-scene .particle", { opacity: 0, y: 40 }, { opacity: 0.5, y: -60, duration: 5.5, ease: "none", stagger: { each: 0.05, from: "random" } }, 0.2);`,
+  };
+}
+
+function heritageScene(id, palette, rand) {
+  const arches = [300, 540, 780]
+    .map((x, i) => `<path class="arch" id="${id}-arch${i}" d="M ${x - 90} 900 L ${x - 90} 700 A 90 90 0 0 1 ${x + 90} 700 L ${x + 90} 900" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`)
+    .join('');
+  const dunes = [980, 1030, 1080]
+    .map((y, i) => `<path class="dune" id="${id}-dune${i}" d="M 0 ${y} Q 300 ${y - 60 - i * 10} 540 ${y} T 1080 ${y - 20}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`)
+    .join('');
+  const dots = Array.from({ length: 18 }, () => {
+    const x = (120 + rand() * 840).toFixed(0);
+    const y = (300 + rand() * 480).toFixed(0);
+    return `<circle class="particle" cx="${x}" cy="${y}" r="${(1.2 + rand() * 1.6).toFixed(1)}" />`;
+  }).join('');
+
+  return {
+    html: `<svg class="${id}-scene" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-layout-ignore>
+      <g>${dots}</g>
+      ${arches}
+      ${dunes}
+    </svg>`,
+    css: sceneCss(id, palette),
+    js: `
+    tl.fromTo(".${id}-scene .particle", { opacity: 0 }, { opacity: 0.45, duration: 1.2, stagger: 0.04 }, 0.1);
+    tl.fromTo(".${id}-scene .arch", { strokeDashoffset: 100 }, { strokeDashoffset: 0, duration: 1.1, stagger: 0.15, ease: "power2.inOut" }, 0.25);
+    tl.fromTo(".${id}-scene .dune", { strokeDashoffset: 100 }, { strokeDashoffset: 0, duration: 1.3, stagger: 0.12, ease: "power2.inOut" }, 0.5);`,
+  };
+}
+
+function sceneFor(category, id, palette, seed) {
+  const rand = scenePrng(seed);
+  const cat = String(category || '');
+  if (/space|science/i.test(cat)) return spaceScene(id, palette, rand);
+  if (/tech/i.test(cat)) return techScene(id, palette, rand);
+  if (/myster/i.test(cat)) return mysteryScene(id, palette, rand);
+  return heritageScene(id, palette, rand);
+}
+
 function actCss(id, palette) {
   return `
     #root {
@@ -328,16 +484,22 @@ function buildAct({ index, topic, slide, palette, isLast, background, voice, bra
   const id = `a${index + 1}`;
   const motifName = MOTIF_ORDER[index % MOTIF_ORDER.length];
   const motif = MOTIFS[motifName](id);
+  // No AI artwork? Draw the background instead. Seeded by topic+act so every
+  // reel and every act gets a different arrangement.
+  const scene = background
+    ? null
+    : sceneFor(topic.category, id, palette, Number(topic.id || 1) * 977 + index * 131);
 
   if (isLast) {
     return `<template>
-  <style>${actCss(id, palette)}</style>
+  <style>${actCss(id, palette)}${scene ? scene.css : ''}</style>
   <div id="root" data-composition-id="${id}" data-width="${WIDTH}" data-height="${HEIGHT}">
 ${LATTICE(id)}
     ${background ? `<img class="${id}-bg" id="${id}-bg" src="${background}" alt="" data-layout-ignore />` : ''}
+${scene ? scene.html : ''}
     <div class="${id}-glow"></div>
     ${background ? `<div class="${id}-scrim"></div>` : ''}
-${motif.html}
+${scene ? '' : motif.html}
     <div class="${id}-end">
       <div class="${id}-series" id="${id}-series">Khwab Gallery</div>
       <div class="${id}-cta" id="${id}-cta"><span class="w">Follow</span> <span class="w">for</span> <span class="w">tomorrow's</span> <span class="w">story.</span></div>
@@ -352,8 +514,9 @@ ${motif.html}
     const tl = gsap.timeline({ paused: true });
     tl.fromTo(".${id}-lattice", { x: 0, y: 0 }, { x: -30, y: -24, duration: 6, ease: "none" }, 0);
 ${background ? `    tl.fromTo("#${id}-bg", { scale: 1.10, x: 0, y: 0 }, { scale: 1.02, x: 8, y: 6, duration: 6, ease: "none" }, 0);` : ''}
+${scene ? scene.js : ''}
     tl.fromTo("#${id}-flash-inner", { opacity: 0.22 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, 0);
-${motif.js}
+${scene ? '' : motif.js}
     tl.fromTo("#${id}-series", { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.8, ease: "power3.out" }, 0.6);
     tl.fromTo("#${id}-handle", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 1.4);
     tl.fromTo("#${id}-cta .w", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.09, ease: "power3.out" }, 0.9);
@@ -392,15 +555,16 @@ ${motif.js}
   if (cap2) groups.push(captionGroup(`${id}-cap2`, cap2, cap2Start, cap2Dur, accentWord));
 
   return `<template>
-  <style>${actCss(id, palette)}</style>
+  <style>${actCss(id, palette)}${scene ? scene.css : ''}</style>
   <div id="root" data-composition-id="${id}" data-width="${WIDTH}" data-height="${HEIGHT}">
 ${LATTICE(id)}
     ${background ? `<img class="${id}-bg" id="${id}-bg" src="${background}" alt="" data-layout-ignore />` : ''}
+${scene ? scene.html : ''}
     <div class="${id}-glow"></div>
     ${background ? `<div class="${id}-scrim"></div>` : ''}
     <div class="${id}-label">Khwab Gallery</div>
 ${year ? `<div class="${id}-year-badge" id="${id}-year">${year - 120}<span>Est.</span></div>` : ''}
-${motif.html}
+${scene ? '' : motif.html}
     <div class="${id}-key" id="${id}-key" style="font-size:${keySize}px">${keyLines.map((line) => `<span class="${id}-key-line">${escapeHtml(line)}</span>`).join('')}</div>
     <div class="${id}-progress" id="${id}-progress"><div class="${id}-progress-fill" id="${id}-progress-fill"></div></div>
     <div class="${id}-rule" id="${id}-rule"></div>
@@ -414,9 +578,10 @@ ${groups.join('')}
     const tl = gsap.timeline({ paused: true });
     tl.fromTo(".${id}-lattice", { x: 0, y: 0 }, { x: 26, y: -26, duration: 6, ease: "none" }, 0);
 ${background ? `    tl.fromTo("#${id}-bg", { scale: 1.03, x: 0, y: 0 }, { scale: 1.12, x: -8, y: -10, duration: 6, ease: "none" }, 0);` : ''}
+${scene ? scene.js : ''}
     tl.fromTo("#${id}-flash-inner", { opacity: 0.22 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, 0);
     tl.fromTo("#${id}-label", { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0.1);
-${motif.js}
+${scene ? '' : motif.js}
     tl.fromTo("#${id}-key", { opacity: 0, y: 34, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" }, 0.35);
     tl.fromTo("#${id}-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.inOut" }, 0.9);
     tl.fromTo("#${id}-progress-fill", { scaleX: ${((index) / 5).toFixed(2)} }, { scaleX: ${actProgress.toFixed(2)}, duration: 0.8, ease: "power2.inOut" }, 0.3);
@@ -516,6 +681,7 @@ ${audioTag}
 
 module.exports = {
   buildHfProject,
+  sceneFor,
   paletteFor,
   PALETTES,
   splitCaption,

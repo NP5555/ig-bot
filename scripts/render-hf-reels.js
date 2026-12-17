@@ -4,7 +4,7 @@ const { spawnSync } = require('child_process');
 const { loadConfig } = require('../src/config');
 const logger = require('../src/logger');
 const { pickNextTopic, setTopicApproval } = require('../src/topics');
-const { generateReelCopy } = require('../src/reelCopy');
+const { generateReelCopy, sourceCopy } = require('../src/reelCopy');
 const { buildCaption } = require('../src/captions');
 const { buildHfProject } = require('../src/hfReel');
 const { buildVoiceoverTrack } = require('../src/voiceover');
@@ -184,7 +184,10 @@ async function main() {
       logger.info(`[HF ${results.length + 1}/${toRender}] Topic #${topic.id}: ${topic.title}`);
       try {
 
-      const copy = await generateReelCopy(topic, config);
+      // Copy is written from the Wikipedia extract by default: no text model,
+      // no quota. --ai-copy (or REEL_AI_COPY=true) opts back into the LLM.
+      const useAiCopy = hasFlag('--ai-copy') || process.env.REEL_AI_COPY === 'true';
+      const copy = useAiCopy ? await generateReelCopy(topic, config) : sourceCopy(topic);
       lastHookFormula = copy.hookFormula || lastHookFormula;
       const captionResult = buildCaption(topic, copy, config, { hashtagSetIndex });
       hashtagSetIndex = captionResult.nextHashtagSetIndex;
@@ -194,10 +197,13 @@ async function main() {
       fs.rmSync(projectDir, { recursive: true, force: true });
       fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
 
-      // Topic-specific artwork: one generated background per act. Skipped
-      // entirely with --no-artwork (code-drawn gradient scenes only).
+      // Default visuals are the code-drawn scenes in src/hfReel.js, so a render
+      // costs zero image neurons. --artwork (or REEL_ARTWORK=true) restores the
+      // five generated Cloudflare backgrounds; --no-artwork always wins.
+      const wantArtwork = (hasFlag('--artwork') || process.env.REEL_ARTWORK === 'true')
+        && !hasFlag('--no-artwork');
       const backgrounds = [];
-      if (!hasFlag('--no-artwork')) {
+      if (wantArtwork) {
         for (let act = 0; act < 5; act++) {
           const slideIdx = Math.min(act, copy.slides.length - 1);
           const { prompt, steps, seed } = buildPrompt(topic, slideIdx, { aspect: '9:16' });
@@ -206,7 +212,7 @@ async function main() {
           backgrounds.push(await renderHistoryBackground(img, { width: 1080, height: 1920 }));
         }
       } else {
-        logger.info(`--no-artwork: code-drawn scenes only for topic #${topic.id}.`);
+        logger.info(`Code-drawn scenes for topic #${topic.id} (no image API calls).`);
       }
 
       // Voiceover says what is on screen: hook, fact lines, closing CTA.
