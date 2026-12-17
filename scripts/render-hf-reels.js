@@ -11,6 +11,7 @@ const { buildVoiceoverTrack } = require('../src/voiceover');
 const { buildPrompt } = require('../src/imagePrompts');
 const { renderHistoryBackground } = require('../src/topics');
 const { generateSlideWithFallback } = require('../src/imageGen');
+const { validateReel, logGate } = require('../src/reelQuality');
 
 const ROOT = path.resolve(__dirname, '..');
 const CACHE_DIR = path.join(ROOT, 'data', 'vps');
@@ -286,6 +287,20 @@ async function main() {
         throw err;
       }
 
+      // Skill packs, enforced: container, safe duration, non-silent audio,
+      // hook length, distinct facts, per-act voice timing. Failure here means
+      // the reel is skipped, not posted.
+      const gate = validateReel({
+        videoPath: outPath,
+        copy,
+        voiceLines,
+        requireVoice: !hasFlag('--no-voice'),
+      });
+      logGate(topic.id, gate);
+      if (gate.problems.length) {
+        throw new Error(`reel gate rejected topic #${topic.id}: ${gate.problems.join(' | ')}`);
+      }
+
       const manifest = {
         topicId: topic.id,
         title: topic.title,
@@ -293,6 +308,7 @@ async function main() {
         caption: captionResult.caption,
         hashtags: captionResult.hashtags,
         hookFormula: copy.hookFormula || null,
+        qualityGate: { warnings: gate.warnings, info: gate.info },
         videoPath: outPath,
         coverPath,
         renderedAt: new Date().toISOString(),

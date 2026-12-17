@@ -17,6 +17,11 @@ Installed in `~/.claude/skills/`, sources in `~/code/social-media-skills` and
 | `src/hfReel.js`, scenes, animation, kinetic type, charts | `motion-effects`, `launch-video`, `vox-explainer`, `animated-chart` (`motion-graphics-skills`) |
 | Encoding, safe zones, upload checks | `reel-export` |
 | Any new visual concept | `motion-brief-writer`, then `brand.md` + `MOTION.md` |
+| Reel retention, safe zones, algorithm and caption SEO | `viral-instagram-reels`, `virality` (Instagram-specific, wins over the LinkedIn pack) |
+
+Two limits: `social-media-skills` is LinkedIn-first, so borrow its rubrics
+rather than its formats; and any skill needing Apify, Gemini, Notion or a
+LinkedIn export is reference-only here, because this bot renders for free.
 
 Apply their rules inside the existing generator (`src/reelCopy.js`,
 `src/hfReel.js`, `src/voiceover.js`): the bot renders unattended, so a rule that

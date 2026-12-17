@@ -121,6 +121,7 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
   if (!usable.length) return null;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-voice-'));
+  const mixPath = path.join(tmpDir, 'mix.wav');
   const clips = [];
   const provider = ttsProvider(config);
   logger.info(`Voice provider: ${provider}${provider === 'piper' ? ` (${path.basename(PIPER_MODEL)})` : ''}`);
@@ -172,6 +173,11 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
     }
     logger.info(`Voice lines: ${clips.map((c) => `${c.start.toFixed(1)}s+${c.duration.toFixed(1)}s`).join(', ')}`);
 
+    // Two bounded passes instead of one filter chain: a one-shot chain with
+    // apad + loudnorm was seen to spin forever on some input sets, and a stuck
+    // mix silently eats the daily render window. Each pass has a hard timeout
+    // and works on a finite file.
+    const MIX_TIMEOUT = 120000;
     const args = ['-y'];
     for (const clip of clips) args.push('-i', clip.path);
 
@@ -181,22 +187,30 @@ async function buildVoiceoverTrack(lines, { durationSec, outPath, config }) {
     });
     filters.push(
       `${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0,` +
-      `apad,atrim=0:${Number(durationSec).toFixed(3)},` +
-      `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100[aout]`
+      `apad,atrim=0:${Number(durationSec).toFixed(3)},aresample=44100[aout]`
     );
-
-    args.push(
-      '-filter_complex', filters.join(';'),
-      '-map', '[aout]',
-      '-t', String(durationSec),
-      '-c:a', 'libmp3lame',
-      '-b:a', '192k',
-      outPath
-    );
+    args.push('-filter_complex', filters.join(';'), '-map', '[aout]', '-t', String(durationSec), mixPath);
 
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    const r = spawnSync(ffmpegBin(), args, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
-    if (r.status !== 0) throw new Error(`voiceover assembly failed: ${(r.stderr || '').slice(-500)}`);
+    const mixed = spawnSync(ffmpegBin(), args, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: MIX_TIMEOUT });
+    if (mixed.error || mixed.status !== 0 || !fs.existsSync(mixPath)) {
+      throw new Error(`voiceover mix failed: ${mixed.error ? mixed.error.message : (mixed.stderr || '').slice(-300)}`);
+    }
+
+    // Loudness normalisation is a separate, finite pass. If it ever fails, the
+    // plain mix is still a usable voiceover: a reel is never lost to audio
+    // cosmetics.
+    const norm = spawnSync(ffmpegBin(), [
+      '-y', '-i', mixPath,
+      '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100',
+      '-t', String(durationSec),
+      '-c:a', 'libmp3lame', '-b:a', '192k', outPath,
+    ], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: MIX_TIMEOUT });
+    if (norm.error || norm.status !== 0 || !fs.existsSync(outPath)) {
+      logger.warn('loudnorm pass failed/timed out; using the un-normalised mix.');
+      spawnSync(ffmpegBin(), ['-y', '-i', mixPath, '-t', String(durationSec), '-c:a', 'libmp3lame', '-b:a', '192k', outPath], { encoding: 'utf8', timeout: MIX_TIMEOUT });
+    }
+    if (!fs.existsSync(outPath)) throw new Error('voiceover assembly produced no file');
     logger.info(`Voiceover track built: ${outPath} (${clips.length} line(s))`);
     return {
       path: outPath,
