@@ -70,6 +70,8 @@ const KEYWORD_STOPWORDS = new Set([
   'those', 'would', 'could', 'should', 'first', 'second', 'third', 'later', 'today',
   'other', 'where', 'while', 'under', 'often', 'simply', 'called', 'known', 'became',
   'become', 'referred', 'usually', 'around', 'almost', 'nearly', 'still', 'began',
+  'artificial', 'average', 'organic', 'primary', 'expected', 'typical', 'typically',
+  'modern', 'several', 'various', 'entire', 'simply', 'rather', 'quite',
 ]);
 
 function keywordFor(slide, index, topicTitle = '') {
@@ -348,13 +350,22 @@ function heritageScene(id, palette, rand) {
   };
 }
 
-function sceneFor(category, id, palette, seed) {
+// Every act gets a different drawing, but the vocabulary stays inside the
+// category's world: space reels mix orbits, grids and sonar rings, heritage
+// reels keep their arches.
+const SCENE_ORDER = [
+  { match: /space|science/i, scenes: [spaceScene, techScene, mysteryScene, spaceScene, mysteryScene] },
+  { match: /tech/i, scenes: [techScene, mysteryScene, spaceScene, techScene, spaceScene] },
+  { match: /myster/i, scenes: [mysteryScene, spaceScene, techScene, mysteryScene, spaceScene] },
+];
+
+function sceneFor(category, id, palette, seed, actIndex = 0) {
   const rand = scenePrng(seed);
   const cat = String(category || '');
-  if (/space|science/i.test(cat)) return spaceScene(id, palette, rand);
-  if (/tech/i.test(cat)) return techScene(id, palette, rand);
-  if (/myster/i.test(cat)) return mysteryScene(id, palette, rand);
-  return heritageScene(id, palette, rand);
+  const slot = ((actIndex % 5) + 5) % 5;
+  const order = SCENE_ORDER.find((entry) => entry.match.test(cat));
+  const builder = order ? order.scenes[slot] : [heritageScene, mysteryScene, techScene, heritageScene, mysteryScene][slot];
+  return builder(id, palette, rand);
 }
 
 function actCss(id, palette) {
@@ -488,7 +499,7 @@ function buildAct({ index, topic, slide, palette, isLast, background, voice, bra
   // reel and every act gets a different arrangement.
   const scene = background
     ? null
-    : sceneFor(topic.category, id, palette, Number(topic.id || 1) * 977 + index * 131);
+    : sceneFor(topic.category, id, palette, Number(topic.id || 1) * 977 + index * 131, index);
 
   if (isLast) {
     return `<template>
@@ -545,8 +556,9 @@ ${scene ? '' : motif.js}
   let cap2Start = 3.5;
   let cap2Dur = 2.4;
   if (voice && Number.isFinite(voice.duration) && voice.duration > 0.5) {
-    // Sync caption groups to the spoken line.
-    cap1Start = Math.max(0.3, voice.start + 0.05);
+    // Sync caption groups to the spoken line, in this act's own clock.
+    const localStart = Math.max(0, voice.start - index * 6);
+    cap1Start = Math.max(0.3, Math.min(4.2, localStart + 0.05));
     cap1Dur = Math.min(4, Math.max(1.8, voice.duration * 0.55));
     cap2Start = cap1Start + cap1Dur;
     cap2Dur = Math.min(3.2, Math.max(1.4, voice.start + voice.duration + 0.35 - cap2Start));

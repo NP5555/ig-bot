@@ -295,6 +295,7 @@ async function main() {
         copy,
         voiceLines,
         requireVoice: !hasFlag('--no-voice'),
+        projectDir,
       });
       logGate(topic.id, gate);
       if (gate.problems.length) {

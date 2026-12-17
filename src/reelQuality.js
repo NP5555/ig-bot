@@ -4,6 +4,7 @@
 // A reel that fails is not queued, whatever produced it.
 
 const fs = require('fs');
+const path = require('path');
 const { spawnSync } = require('child_process');
 const logger = require('./logger');
 
@@ -91,14 +92,46 @@ function checkVoice(voiceLines) {
 }
 
 /**
+ * Static check of the generated acts: every fact act must actually show its
+ * caption, and the caption animation has to start inside the act's own 6s
+ * clock. (An absolute-timestamp bug once hid every fact caption while the
+ * render still "passed" all container checks.)
+ */
+function checkCompositionCaptions(projectDir) {
+  const problems = [];
+  if (!projectDir) return problems;
+  for (let act = 1; act <= 4; act++) {
+    const file = path.join(projectDir, 'compositions', `act${act}.html`);
+    if (!fs.existsSync(file)) {
+      problems.push(`act${act}.html is missing`);
+      continue;
+    }
+    const html = fs.readFileSync(file, 'utf8');
+    if (!html.includes(`a${act}-cap1`)) {
+      problems.push(`act ${act} has no caption group: the fact would be invisible`);
+      continue;
+    }
+    const starts = [...html.matchAll(new RegExp(`tl\\.fromTo\\("#a${act}-cap\\d \\.w"[^;]*?,\\s*([\\d.]+)\\);`, 'g'))]
+      .map((m) => Number(m[1]));
+    for (const start of starts) {
+      if (!Number.isFinite(start) || start > 5.4) {
+        problems.push(`act ${act} caption starts at ${start}s of a 6s act: it would never appear`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * @returns {{problems:string[], warnings:string[], info:object}}
  */
-function validateReel({ videoPath, copy, voiceLines = [], requireVoice = true }) {
+function validateReel({ videoPath, copy, voiceLines = [], requireVoice = true, projectDir = null }) {
   const problems = [];
   const warnings = [];
   const info = {};
 
   problems.push(...checkCopy(copy));
+  problems.push(...checkCompositionCaptions(projectDir));
   if (requireVoice) problems.push(...checkVoice(voiceLines));
 
   if (!videoPath || !fs.existsSync(videoPath)) {
@@ -147,4 +180,4 @@ function logGate(topicId, { problems, warnings, info }) {
   }
 }
 
-module.exports = { validateReel, logGate, checkCopy, checkVoice, meanVolume };
+module.exports = { validateReel, logGate, checkCopy, checkVoice, checkCompositionCaptions, meanVolume };
